@@ -202,7 +202,10 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
   function attachGestureArea(element) {
     if (!element) return;
     element.addEventListener('touchstart', event => {
-      if (event.touches.length !== 1) return;
+      if (event.touches.length !== 1) {
+        state.isGesture = false;
+        return;
+      }
       if (!canStartPresetGesture(event.target)) {
         state.isGesture = false;
         return;

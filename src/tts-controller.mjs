@@ -378,13 +378,24 @@ export function createTTS(context, { ui }) {
   }
 
   function speakChunk(chunk, generation = session.speechGeneration) {
-    if (!session.supported || !session.synth) return;
-    session.currentUtterance = buildUtterance(chunk, generation);
-    session.synth.speak(session.currentUtterance);
+    if (!session.supported || !session.synth) return false;
+    try {
+      session.currentUtterance = buildUtterance(chunk, generation);
+      session.synth.speak(session.currentUtterance);
+      return true;
+    } catch (err) {
+      const isPermissionError = Boolean(err && (err.name === 'NotAllowedError' || /not-allowed/i.test(String(err.message || ''))));
+      const message = isPermissionError
+        ? 'Speech permission was denied. Check your browser audio settings.'
+        : 'Speech playback stopped unexpectedly. Try another voice or browser.';
+      ui.showStatus(message, 'error');
+      stopTTS();
+      return false;
+    }
   }
 
   function restartFromWord(index) {
-    if (!session.supported || !session.synth || !session.fullSpokenText || !session.wordMeta.length) return;
+    if (!session.supported || !session.synth || !session.fullSpokenText || !session.wordMeta.length) return false;
     clearPageHideTimer();
     const meta = session.wordMeta[index];
     const startChar = meta ? meta.start : 0;
@@ -398,9 +409,14 @@ export function createTTS(context, { ui }) {
     setState(STATE_PLAYING);
     startKeepAliveTimer();
     if (session.chunks.length) {
-      speakChunk(session.chunks[0], session.speechGeneration);
-      highlightAtIndex(startChar);
-    } else stopTTS();
+      if (speakChunk(session.chunks[0], session.speechGeneration)) {
+        highlightAtIndex(startChar);
+        return true;
+      }
+      return false;
+    }
+    stopTTS();
+    return false;
   }
 
   function startSpeech(fromWordIndex = 0) {
@@ -415,8 +431,9 @@ export function createTTS(context, { ui }) {
       return;
     }
     const targetIndex = Math.max(0, Math.min(fromWordIndex, session.wordMeta.length - 1));
-    restartFromWord(targetIndex);
-    ui.announceLive('Text-to-speech started.');
+    if (restartFromWord(targetIndex)) {
+      ui.announceLive('Text-to-speech started.');
+    }
   }
 
   function pauseSynthForPause() {
@@ -442,7 +459,7 @@ export function createTTS(context, { ui }) {
     clearPageHideTimer();
     const isLongPause = Boolean(session.pausedAt && (Date.now() - session.pausedAt > 10000));
     if (session.isMobile || session.speechCanceledWhileHidden || session.visibilityInterrupted || isLongPause) {
-      restartFromWord(session.currentWordIndex >= 0 ? session.currentWordIndex : 0);
+      if (!restartFromWord(session.currentWordIndex >= 0 ? session.currentWordIndex : 0)) return;
     } else {
       try { session.synth.resume(); } catch (err) {}
       setState(STATE_PLAYING);

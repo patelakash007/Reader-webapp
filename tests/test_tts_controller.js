@@ -122,15 +122,17 @@ function classList() {
       { index: 8, text: 'dog', start: 40, end: 43, element: spans[8] }
     ];
     session.fullSpokenText = 'The quick brown fox jumps over the lazy dog';
+    const statuses = [];
+    const announcements = [];
     const ui = {
-      showStatus() {},
-      announceLive() {},
+      showStatus(message, type) { statuses.push({ message, type }); },
+      announceLive(message) { announcements.push(message); },
       setContainerFocusable(container, enabled) {
         if (container === audioPlayerBar) focusabilityLog.push(enabled);
       }
     };
     const controller = createTTS(context, { ui });
-    return { audioPlayerBar, controller, focusabilityLog, session, synth };
+    return { announcements, audioPlayerBar, controller, focusabilityLog, session, statuses, synth };
   }
 
   const desktop = createFixture(false);
@@ -357,6 +359,21 @@ function classList() {
   assert.strictEqual(boundsFixture.session.state, 'playing');
   assert.strictEqual(boundsFixture.session.currentWordIndex, boundsFixture.session.wordMeta.length - 1, 'Out-of-bounds index should clamp to last word');
   boundsFixture.controller.stopTTS();
+
+  // Test synchronous throw from speechSynthesis.speak() is caught cleanly
+  const syncThrowFixture = createFixture(false);
+  syncThrowFixture.synth.speak = () => {
+    const err = new Error('not-allowed');
+    err.name = 'NotAllowedError';
+    throw err;
+  };
+  assert.doesNotThrow(() => {
+    syncThrowFixture.controller.startSpeech(0);
+  }, 'Synchronous throw from speechSynthesis.speak() must be caught');
+  assert.strictEqual(syncThrowFixture.session.state, 'idle', 'TTS must return to idle after synchronous speak() throw');
+  assert.strictEqual(syncThrowFixture.session.currentWordIndex, -1, 'Active word highlight must not remain after synchronous speak() throw');
+  assert(syncThrowFixture.statuses.some(s => s.type === 'error' && s.message.includes('permission')), 'Permission error status should be displayed');
+  assert(!syncThrowFixture.announcements.includes('Text-to-speech started.'), 'Must not announce TTS started when speak() throws synchronously');
 
   console.log('Production TTS controller state-machine tests passed.');
 })().catch(error => {

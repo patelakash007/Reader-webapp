@@ -17,6 +17,22 @@ export function createReaderNavigation(context, { ui, getSettings, resetToolbarT
   function isElementVisible(el) {
     if (!el) return false;
     if (el.hidden) return false;
+    if (typeof el.closest === 'function' && el.closest('[hidden]')) return false;
+    if (typeof window !== 'undefined' && typeof window.getComputedStyle === 'function') {
+      try {
+        const style = window.getComputedStyle(el);
+        if (style) {
+          if (style.display === 'none' || style.visibility === 'hidden') return false;
+          if (style.position === 'fixed') {
+            if (typeof el.getBoundingClientRect === 'function') {
+              const rect = el.getBoundingClientRect();
+              return rect.width > 0 || rect.height > 0;
+            }
+            return true;
+          }
+        }
+      } catch (err) {}
+    }
     if ('offsetParent' in el) return el.offsetParent !== null;
     return true;
   }
@@ -147,17 +163,14 @@ export function createReaderNavigation(context, { ui, getSettings, resetToolbarT
             const focusables = getSheetFocusables();
             if (!focusables.length) return;
             const active = doc ? doc.activeElement : null;
-            const first = focusables[0];
-            const last = focusables[focusables.length - 1];
-            const insideDialog = Boolean(active && focusables.includes(active));
+            const currentIndex = focusables.indexOf(active);
+            event.preventDefault();
             if (event.shiftKey) {
-              if (active === first || !insideDialog) {
-                event.preventDefault();
-                last.focus();
-              }
-            } else if (active === last || !insideDialog) {
-              event.preventDefault();
-              first.focus();
+              const prevIndex = currentIndex <= 0 ? focusables.length - 1 : currentIndex - 1;
+              focusables[prevIndex].focus();
+            } else {
+              const nextIndex = (currentIndex === -1 || currentIndex >= focusables.length - 1) ? 0 : currentIndex + 1;
+              focusables[nextIndex].focus();
             }
           }
         };

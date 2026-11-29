@@ -1752,6 +1752,107 @@ function withSavedGlobals(keys, fn) {
   assert(!indexHtml.includes('data:image/svg+xml'), 'Duplicate inline emoji favicon should be removed');
   console.log('✓ CSS & HTML hygiene checks verified.');
 
+  console.log('\n--- 58. A11y & Gestures: position:fixed Close FAB focus trap and 2-finger pinch cancellation ---');
+  withSavedGlobals(['window', 'document'], () => {
+    const docListeners58 = {};
+    let focused58 = null;
+    const sheetBtn = {
+      hidden: false,
+      disabled: false,
+      offsetParent: {},
+      closest: () => null,
+      focus() { focused58 = this; }
+    };
+    const fixedFab = {
+      hidden: false,
+      disabled: false,
+      offsetParent: null, // Real browsers always report offsetParent === null for position:fixed elements
+      classList: makeClassList(['reader-active']),
+      closest: () => null,
+      getBoundingClientRect: () => ({ width: 68, height: 38 }),
+      setAttribute() {},
+      focus() { focused58 = this; }
+    };
+    const toolbar58 = {
+      classList: makeClassList(),
+      style: {},
+      scrollTop: 0,
+      setAttribute() {},
+      removeAttribute() {},
+      querySelectorAll: () => [sheetBtn],
+      getBoundingClientRect: () => ({ height: 320 })
+    };
+    global.window = {
+      matchMedia: () => ({ matches: true }),
+      getComputedStyle: el => (el === fixedFab
+        ? { display: 'flex', visibility: 'visible', position: 'fixed' }
+        : { display: 'block', visibility: 'visible', position: 'static' }),
+      clearTimeout,
+      requestAnimationFrame: cb => cb()
+    };
+    global.document = {
+      body: { classList: makeClassList() },
+      documentElement: { style: { setProperty() {}, removeProperty() {} } },
+      get activeElement() { return focused58; },
+      contains: () => true,
+      addEventListener(evt, cb) { docListeners58[evt] = cb; },
+      removeEventListener(evt) { delete docListeners58[evt]; }
+    };
+
+    const ctx58 = createAppContext({
+      toolbar: toolbar58,
+      mobileFab: fixedFab,
+      sheetBackdrop: { classList: makeClassList() }
+    }, global.document);
+    const ui58 = { setContainerFocusable() {} };
+    const reader58 = createReader(ctx58, {
+      ui: ui58,
+      tts: mockTTS,
+      getSettings: () => ({ resetSettingsSections() {} })
+    });
+    reader58.expandMobileSheet();
+    assert.strictEqual(focused58, sheetBtn, 'Opening mobile sheet should focus first sheet control');
+
+    // Shift+Tab from first sheet control must wrap to position:fixed #mobileFab despite offsetParent === null
+    let prevented = false;
+    docListeners58.keydown({ key: 'Tab', shiftKey: true, preventDefault() { prevented = true; } });
+    assert.strictEqual(prevented, true, 'Shift+Tab at start of dialog should be trapped');
+    assert.strictEqual(focused58, fixedFab, 'Focus trap must include position:fixed Close FAB when offsetParent is null');
+    reader58.collapseMobileSheet();
+
+    // Multi-touch pinch (2nd finger touchstart) must cancel active single-finger swipe gesture
+    const areaListeners = {};
+    const gestureArea = { addEventListener(evt, cb) { areaListeners[evt] = cb; } };
+    const ctxPinch = createAppContext({
+      presetTrack: { classList: makeClassList(), style: {}, querySelectorAll: () => [] },
+      presetDots: { querySelectorAll: () => [] },
+      presetWindow: { setAttribute() {}, getBoundingClientRect: () => ({ width: 240 }) },
+      themeSettingsSummary: { textContent: '' }
+    }, global.document);
+    const settingsPinch = createSettings(ctxPinch);
+    settingsPinch.attachGestureArea(gestureArea);
+    const fakeTarget = { nodeType: 1, closest: () => null };
+    const initialIdx = ctxPinch.state.currentPresetIndex;
+    areaListeners.touchstart({ touches: [{ clientX: 300, clientY: 200 }], target: fakeTarget });
+    assert.strictEqual(ctxPinch.state.isGesture, true);
+    areaListeners.touchstart({ touches: [{ clientX: 300, clientY: 200 }, { clientX: 100, clientY: 200 }], target: fakeTarget });
+    assert.strictEqual(ctxPinch.state.isGesture, false, '2nd finger touchstart must cancel single-finger swipe gesture');
+    areaListeners.touchend({ changedTouches: [{ clientX: 100, clientY: 200 }], target: fakeTarget });
+    assert.strictEqual(ctxPinch.state.currentPresetIndex, initialIdx, 'Pinch release must not switch preset');
+  });
+  console.log('✓ position:fixed Close FAB focus trap and 2-finger pinch guard verified.');
+
+  console.log('\n--- 59. CSS: Table column alignment, audio-bar-chip contrast, and 961px desktop grid fit ---');
+  assert(styleCss.includes('.reader-content th[align="center"]'), 'CSS must honor Markdown table center alignment');
+  assert(styleCss.includes('.reader-content th[align="right"]'), 'CSS must honor Markdown table right alignment');
+  const chipMatch = styleCss.match(/\.audio-bar-chip\s*\{([\s\S]*?)\}/);
+  assert(chipMatch && chipMatch[1].includes('color: var(--text)') && chipMatch[1].includes('background: var(--bg)'), '.audio-bar-chip must use high-contrast var(--text) on var(--bg)');
+  const drawerGridMatch = styleCss.match(/\.settings-drawer\s*\{[\s\S]*?grid-template-columns:\s*minmax\((\d+)px[^)]*\)\s+minmax\((\d+)px[^)]*\)\s+minmax\((\d+)px[^)]*\)/);
+  assert(drawerGridMatch, 'Desktop .settings-drawer 3-column grid rule must exist');
+  const minDrawerWidth = Number(drawerGridMatch[1]) + Number(drawerGridMatch[2]) + Number(drawerGridMatch[3]) + 20;
+  assert(minDrawerWidth <= 809, `Desktop .settings-drawer min width (${minDrawerWidth}px) must fit inside 961px viewport minus 152px toolbar padding (809px)`);
+  console.log('✓ Table alignment, audio-bar-chip contrast, and 961px desktop grid fit verified.');
+
   console.log('\n====================================================');
   console.log('ALL REGRESSION TESTS PASSED SUCCESSFULLY');
   console.log('====================================================\n');

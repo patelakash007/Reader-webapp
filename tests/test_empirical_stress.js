@@ -215,6 +215,18 @@ const { MockDocument } = require('./mock_dom');
   assert(hlElapsed < 100, `highlightAtIndex 10k calls on 150k words took ${hlElapsed}ms (must be < 100ms)`);
   console.log(`✓ 10,000 highlightAtIndex lookups over 150,000 words completed in ${hlElapsed}ms (<100ms threshold).`);
 
+  console.log('\n--- 9. Pathological unclosed emphasis markers (O(n) ReDoS guard) ---');
+  const redosStart = Date.now();
+  const unclosedAst = parser.parseMarkdownToHtml('*a '.repeat(5000), false);
+  const closedTailAst = parser.parseMarkdownToHtml('*a '.repeat(5000) + 'a*', false);
+  const unclosedUnd = parser.parseMarkdownToHtml('_a '.repeat(5000), false);
+  const redosElapsed = Date.now() - redosStart;
+  assert(!unclosedAst.includes('<em>'), 'Unclosed asterisk runs must remain literal text');
+  assert(closedTailAst.includes('<em>a a</em>'), 'Valid trailing emphasis after many unclosed asterisks must still render');
+  assert(!unclosedUnd.includes('<em>'), 'Unclosed underscore runs must remain literal text');
+  assert(redosElapsed < 1000, `Pathological emphasis suite took ${redosElapsed}ms (must be < 1000ms)`);
+  console.log(`✓ 15,000 unclosed emphasis markers parsed safely in ${redosElapsed}ms (<1000ms threshold).`);
+
   console.log('\n====================================================');
   console.log('ALL FORENSIC EMPIRICAL STRESS TESTS PASSED');
   console.log('====================================================\n');

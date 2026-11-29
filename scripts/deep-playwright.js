@@ -223,7 +223,11 @@ async function runDeepPlaywrightChecks() {
       '- first item',
       '1. ordered item',
       '',
-      '> quoted text'
+      '> quoted text',
+      '',
+      '| Left | Center | Right |',
+      '| :--- | :---: | ---: |',
+      '| a | b | c |'
     ].join('\n');
 
     await page.fill('#pasteArea', maliciousMarkdown);
@@ -250,7 +254,9 @@ async function runDeepPlaywrightChecks() {
         .some(code => (code.textContent || '').includes('not bold') && Boolean(code.querySelector('strong, em, a'))),
       h1Count: document.querySelectorAll('#readerContent h1').length,
       h2Count: document.querySelectorAll('#readerContent h2').length,
-      preText: document.querySelector('#readerContent pre code')?.textContent || ''
+      preText: document.querySelector('#readerContent pre code')?.textContent || '',
+      centerAlign: getComputedStyle(document.querySelector('#readerContent th[align="center"]')).textAlign,
+      rightAlign: getComputedStyle(document.querySelector('#readerContent td[align="right"]')).textAlign
     }));
     assert(sanitize.xss === 0, 'Injected script or event handler executed.');
     assert(sanitize.scriptCount === 0, 'Script nodes rendered into reader content.');
@@ -264,6 +270,7 @@ async function runDeepPlaywrightChecks() {
     assert(!sanitize.inlineCodeHasMarkup, 'Inline code parsed nested markdown markup.');
     assert(sanitize.h1Count >= 1 && sanitize.h2Count >= 1, 'Markdown headings did not render.');
     assert(sanitize.preText.includes('<b>raw code stays escaped</b>'), 'Code block text did not stay literal.');
+    assert(sanitize.centerAlign === 'center' && sanitize.rightAlign === 'right', `Markdown table column alignment overridden: center=${sanitize.centerAlign}, right=${sanitize.rightAlign}`);
     results.push('Markdown rendering and sanitization passed.');
 
     const carouselBox = await page.locator('#presetWindow').boundingBox();
@@ -467,6 +474,23 @@ async function runDeepPlaywrightChecks() {
     assert(mobileState.bodyOverflow === 'hidden', `Mobile sheet did not lock background scroll: overflow=${mobileState.bodyOverflow}.`);
     assert(mobileState.backdropTapTargetId === 'sheetBackdrop', `Mobile backdrop tap target was blocked by ${mobileState.backdropTapTargetId || 'nothing'}.`);
     assert(mobileState.bodyWidth <= mobileState.viewportWidth + 1, `Mobile layout overflowed horizontally: body=${mobileState.bodyWidth}, viewport=${mobileState.viewportWidth}`);
+
+    await mobilePage.keyboard.press('Shift+Tab');
+    const mobileFocusTrapReachedFab = await mobilePage.evaluate(() => document.activeElement === document.querySelector('#mobileFab'));
+    assert(mobileFocusTrapReachedFab, 'Mobile sheet Shift+Tab focus trap did not reach the Close FAB (#mobileFab).');
+
+    await mobilePage.keyboard.press('Tab');
+    let forwardReachedFab = false;
+    for (let step = 0; step < 16; step += 1) {
+      await mobilePage.keyboard.press('Tab');
+      const focusState = await mobilePage.evaluate(() => ({
+        inToolbar: Boolean(document.querySelector('#toolbar')?.contains(document.activeElement)),
+        isFab: document.activeElement === document.querySelector('#mobileFab')
+      }));
+      assert(focusState.inToolbar || focusState.isFab, 'Forward Tab escaped the expanded mobile settings dialog.');
+      if (focusState.isFab) forwardReachedFab = true;
+    }
+    assert(forwardReachedFab, 'Forward Tab loop inside mobile settings dialog did not reach the Close FAB (#mobileFab).');
 
     await expandSettingsSection(mobilePage, 'text');
     const mobileTextSectionExpanded = await mobilePage.locator('[data-settings-section="text"] .settings-section-toggle').getAttribute('aria-expanded');

@@ -94,11 +94,90 @@ function slugifyHeading(text) {
     .replace(/^-|-$/g, '');
 }
 
+function buildEmStrongIndex(fullMaskedSrc, endReg, delimChar) {
+  const events = [];
+  endReg.lastIndex = 0;
+  let match;
+  while ((match = endReg.exec(fullMaskedSrc)) !== null) {
+    const rDelim = match[1] || match[2] || match[3] || match[4] || match[5] || match[6];
+    if (!rDelim) continue;
+    events.push({
+      index: match.index,
+      isOpenOnly: Boolean(match[3] || match[4]),
+      rLength: [...rDelim].length
+    });
+  }
+  const n = events.length;
+  const prefixBal = new Int32Array(n + 1);
+  const suffixCloseChars = new Int32Array(n + 1);
+  const suffixMinBal = new Int32Array(n + 1);
+
+  for (let i = 0; i < n; i += 1) {
+    const ev = events[i];
+    prefixBal[i + 1] = prefixBal[i] + (ev.isOpenOnly ? ev.rLength : -ev.rLength);
+  }
+  suffixMinBal[n] = 0x7FFFFFFF;
+  for (let i = n - 1; i >= 0; i -= 1) {
+    const ev = events[i];
+    suffixCloseChars[i] = suffixCloseChars[i + 1] + (ev.isOpenOnly ? 0 : ev.rLength);
+    const balAtI = prefixBal[i + 1];
+    suffixMinBal[i] = balAtI < suffixMinBal[i + 1] ? balAtI : suffixMinBal[i + 1];
+  }
+  const hasOppositeDouble = delimChar === '*' ? fullMaskedSrc.includes('__') : fullMaskedSrc.includes('**');
+  return { events, prefixBal, suffixCloseChars, suffixMinBal, hasOppositeDouble };
+}
+
+function findFirstEventAtOrAfter(events, offset) {
+  let low = 0;
+  let high = events.length;
+  while (low < high) {
+    const mid = (low + high) >> 1;
+    if (events[mid].index < offset) low = mid + 1;
+    else high = mid;
+  }
+  return low;
+}
+
 function createMarkedInstance() {
+  const emStrongIndexCache = { source: null, '*': null, _: null };
   const instance = new Marked();
   instance.use({
     gfm: true,
     breaks: false,
+    tokenizer: {
+      emStrong(src, maskedSrc, prevChar = '') {
+        const match = this.rules.inline.emStrongLDelim.exec(src);
+        if (!match) return;
+        if (match[3] && prevChar.match(this.rules.other.unicodeAlphaNumeric)) return;
+        const nextChar = match[1] || match[2] || '';
+        if (!nextChar || !prevChar || this.rules.inline.punctuation.exec(prevChar)) {
+          const lLength = [...match[0]].length - 1;
+          const delimChar = match[0][0];
+          const endReg = delimChar === '*' ? this.rules.inline.emStrongRDelimAst : this.rules.inline.emStrongRDelimUnd;
+          if (maskedSrc && maskedSrc.length >= 64) {
+            let cached = emStrongIndexCache.source === maskedSrc ? emStrongIndexCache[delimChar] : null;
+            if (!cached) {
+              if (emStrongIndexCache.source !== maskedSrc) {
+                emStrongIndexCache.source = maskedSrc;
+                emStrongIndexCache['*'] = null;
+                emStrongIndexCache._ = null;
+              }
+              cached = buildEmStrongIndex(maskedSrc, endReg, delimChar);
+              emStrongIndexCache[delimChar] = cached;
+            }
+            const offset = Math.max(0, maskedSrc.length - src.length + lLength);
+            const k = findFirstEventAtOrAfter(cached.events, offset);
+            if (k >= cached.events.length || cached.suffixCloseChars[k] < lLength) {
+              return;
+            }
+            if (!cached.hasOppositeDouble && lLength + (cached.suffixMinBal[k] - cached.prefixBal[k]) > 0) {
+              return;
+            }
+          }
+        }
+        return false;
+      }
+    },
     renderer: {
       heading(token) {
         const rawId = token.headingId !== undefined ? token.headingId : `heading-${Math.random().toString(36).slice(2, 11)}`;
@@ -164,10 +243,17 @@ function createMarkedInstance() {
       }
     }
   });
-  return instance;
+  return {
+    instance,
+    clearCache() {
+      emStrongIndexCache.source = null;
+      emStrongIndexCache['*'] = null;
+      emStrongIndexCache._ = null;
+    }
+  };
 }
 
-const defaultMarkedInstance = createMarkedInstance();
+const { instance: defaultMarkedInstance, clearCache: clearMarkedCache } = createMarkedInstance();
 
 function countNewlines(str) {
   if (!str) return 0;
@@ -182,7 +268,12 @@ export function createMarkdownRenderer(smartHeadings = true) {
   const marked = defaultMarkedInstance;
 
   function tokenize(text) {
-    const tokens = marked.lexer(String(text || ''));
+    let tokens;
+    try {
+      tokens = marked.lexer(String(text || ''));
+    } finally {
+      clearMarkedCache();
+    }
     let currentLine = 0;
     const usedHeadingIds = new Set();
 

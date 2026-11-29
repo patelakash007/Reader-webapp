@@ -378,6 +378,14 @@
     padding: 0.6em 0.85em;
     text-align: left;
   }
+  .reader-content th[align="center"],
+  .reader-content td[align="center"] {
+    text-align: center;
+  }
+  .reader-content th[align="right"],
+  .reader-content td[align="right"] {
+    text-align: right;
+  }
   .reader-content th {
     background: var(--card);
     font-weight: 700;
@@ -497,18 +505,20 @@
     flex-shrink: 0;
   }
   .audio-bar-chip {
-    background: color-mix(in srgb, var(--accent) 12%, transparent);
-    color: var(--accent);
-    border: 1px solid color-mix(in srgb, var(--accent) 20%, transparent);
+    background: var(--bg);
+    color: var(--text);
+    border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent);
     border-radius: 12px;
     padding: 4px 10px;
     font-size: 12px;
     font-weight: 600;
     cursor: pointer;
-    transition: background 0.15s ease;
+    transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
   }
   .audio-bar-chip:hover {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
+    background: var(--accent);
+    color: var(--on-accent);
+    border-color: var(--accent);
   }
 
   /* Floating Top Toolbar Shelf (Desktop & Tablet) */
@@ -606,7 +616,7 @@
     width: 100%;
     max-width: 1080px;
     display: grid;
-    grid-template-columns: minmax(290px, 1.2fr) minmax(290px, 1.25fr) minmax(240px, 1fr);
+    grid-template-columns: minmax(250px, 1.2fr) minmax(250px, 1.25fr) minmax(220px, 1fr);
     align-items: start;
     gap: 10px;
   }
