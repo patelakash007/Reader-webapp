@@ -6,8 +6,8 @@ A lightweight, local-first browser reader for copied text and Markdown. Paste co
 
 ## Features
 
-- **Text & GitHub-Flavored Markdown rendering.** Powered by a vendored local copy of `marked` (v15.0.12) with support for headings (`h1`–`h6` with deduplicated slugified anchor IDs), automatic smart promotion of standalone uppercase headings, paragraphs, emphasis, links, nested and task lists, blockquotes, horizontal rules, inline/fenced code, and horizontally scrollable tables.
-- **Defensive sanitization by default.** Raw HTML is escaped and displayed as literal text, Markdown images render as `[Image: <alt>]` rather than fetching remote resources, and links only allow `http:`, `https:`, `ftp:`, `mailto:`, root-relative (`/`) paths, and `#` fragment anchors (`javascript:`, `data:`, `vbscript:`, `file:`, `blob:`, protocol-relative `//`, and control characters are rejected). External links open with `rel="noopener noreferrer"`.
+- **Text & GitHub-Flavored Markdown rendering.** Powered by a vendored local copy of `marked` (v15.0.12) with support for headings (`h1`–`h6` with deduplicated slugified anchor IDs), automatic smart promotion of standalone uppercase headings, paragraphs, emphasis, links, nested and task lists, blockquotes, horizontal rules, inline/fenced code, and horizontally scrollable tables preserving GFM column alignment (`left`, `center`, `right`).
+- **Defensive sanitization by default.** Raw HTML is escaped and displayed as literal text, Markdown images render as `[Image: <alt>]` rather than fetching remote resources, and links only allow `http:`, `https:`, `ftp:`, `mailto:`, root-relative (`/`) paths, and `#` fragment anchors (`javascript:`, `data:`, `vbscript:`, `file:`, `blob:`, protocol-relative `//`, and control characters are rejected). External links open with `rel="noopener noreferrer"`. A linear-time (`O(n)`) emphasis ReDoS guard protects the parser against catastrophic backtracking on pathological unclosed `*` and `_` sequences.
 - **20 WCAG AA reading presets (10 Light, 10 Dark).**
   - **Light:** Claude *(default)*, Zen, Stark, Book, Classic, Kindle, GitHub, Amber, Newspaper, Lavender.
   - **Dark:** Night, Void, Carbon, Midnight, Obsidian, Dracula, Nord, Catppuccin, Forest, Ink.
@@ -36,7 +36,7 @@ Reader Webapp is intentionally focused on ephemeral pasted text and Markdown. It
 | `Tab` *(desktop/tablet reader)* | Reveals the auto-hidden top toolbar |
 | Hover top edge (`<= 80px`) or click page *(desktop/tablet)* | Reveals the auto-hidden top toolbar (ignored during text selection, on `#` anchor links, or when click-to-speak is active) |
 | `Escape` | Layered dismiss: closes the mobile settings sheet → blurs an active toolbar form control → clears text selection → returns to the input view |
-| Swipe left / right *(touch devices)* | Cycle presets seamlessly across Light and Dark modes (blocked on code blocks, tables, interactive controls, toolbar/audio bar/back button, and active text selections) |
+| Swipe left / right *(touch devices)* | Cycle presets seamlessly across Light and Dark modes (single-finger only; two-finger pinch-to-zoom cancels in-progress swipes, and swipes are blocked on code blocks, tables, interactive controls, toolbar/audio bar/back button, and active text selections) |
 | Drag or click preset card | Drag horizontally in the preset carousel to switch presets (wraps across Light/Dark at the ends), or click a card to apply it |
 | Click / tap a word | Start TTS narration from that word when **Speech (TTS)** is open or playback is active (ignored on links, buttons, or active text selections) |
 
@@ -72,7 +72,7 @@ Reader-webapp/
 │   ├── constants.mjs                     # Limits, 20 presets, theme colors, fonts & TTS constants
 │   ├── context.mjs                       # Shared app state and runtime session container
 │   ├── dom.mjs                           # DOM element collection
-│   ├── markdown-parser.mjs               # Marked config, sanitization, heading IDs, smart headings & text limits
+│   ├── markdown-parser.mjs               # Marked config, sanitization, ReDoS guard, heading IDs, smart headings & text limits
 │   ├── preset-carousel.mjs               # Preset track drag, swipe gestures, hint toast & keyboard helpers
 │   ├── reader-navigation.mjs             # Mobile bottom sheet dialog, height sync, focus trap & resize sync
 │   ├── reader-renderer.mjs               # Frame-budgeted incremental Markdown DOM rendering
@@ -124,7 +124,7 @@ npm test
 | `npm run test:syntax` | JavaScript syntax (`node --check`), ESM import targets/exports, and cross-module missing-import checks |
 | `npm run test:pwa` | Web manifest, icon, `sw.js` `APP_SHELL` completeness, and service worker caching behavior |
 | `npm run test:unit` | Core reader/TTS unit tests, TTS controller lifecycle tests, and the full regression suite |
-| `npm run test:empirical` | Large-document parsing and high-volume word-highlight lookup benchmarks |
+| `npm run test:empirical` | Large-document parsing, high-volume word-highlight lookup, and pathological emphasis (`O(n)` ReDoS guard) benchmarks |
 | `npm run lint` | Pinned ESLint (`8.57.1`) checks across `script.js`, `sw.js`, `src/`, `scripts/`, and `tests/` |
 | `npm run test:deep` | Deep Playwright end-to-end checks (ES module requests, sanitization, carousel drag, typography, TTS lifecycle, offline SW reload, mobile sheet & FAB clearance) |
 
