@@ -173,12 +173,12 @@ async function testInstallAndActivateVersionedCaches() {
   assert.equal(self.clients.claimCalls > 0, true, 'activate should claim clients');
 }
 
-async function testVendorUsesStaleWhileRevalidate() {
+async function testVendorUsesCacheFirst() {
   resetRuntime();
   const cache = new FakeCache();
   cachesByName.set(CURRENT_CACHE_NAME, cache);
   const request = new FakeRequest('https://reader.example.test/vendor/marked.esm.mjs');
-  await cache.put(request, new FakeResponse('old-vendor'));
+  await cache.put(request, new FakeResponse('cached-vendor'));
   queueFetch(new FakeResponse('new-vendor'));
 
   const event = makeEvent({ request });
@@ -186,29 +186,37 @@ async function testVendorUsesStaleWhileRevalidate() {
   const response = await event.responses[0];
   await drainWaitUntil();
 
-  assert.equal(response.body, 'old-vendor', 'vendor request should return cached content immediately');
-  assert.equal(fetchCalls.length, 1, 'cached vendor request should revalidate once');
-  assert.equal(fetchCalls[0].options.cache, 'no-cache', 'vendor revalidation should bypass browser HTTP cache');
-  assert.equal((await cache.match(request)).body, 'new-vendor', 'revalidated vendor response should replace stale cache');
+  assert.equal(response.body, 'cached-vendor', 'vendor request should return precached content immediately');
+  assert.equal(fetchCalls.length, 0, 'precached vendor request should not mutate the active versioned cache');
+  assert.equal((await cache.match(request)).body, 'cached-vendor', 'active cache should stay consistent until a new cache version installs');
 }
 
-async function testAppShellUsesStaleWhileRevalidate() {
+async function testAppShellUsesCacheFirstAndCachesMisses() {
   resetRuntime();
   const cache = new FakeCache();
   cachesByName.set(CURRENT_CACHE_NAME, cache);
-  const request = new FakeRequest('https://reader.example.test/style.css');
-  await cache.put(request, new FakeResponse('old-style'));
-  queueFetch(new FakeResponse('new-style'));
+  const hitRequest = new FakeRequest('https://reader.example.test/style.css');
+  await cache.put(hitRequest, new FakeResponse('cached-style'));
 
-  const event = makeEvent({ request });
-  eventHandlers.get('fetch')(event);
-  const response = await event.responses[0];
+  const hitEvent = makeEvent({ request: hitRequest });
+  eventHandlers.get('fetch')(hitEvent);
+  const hitResponse = await hitEvent.responses[0];
   await drainWaitUntil();
 
-  assert.equal(response.body, 'old-style', 'app shell request should return cached content immediately');
-  assert.equal(fetchCalls.length, 1, 'cached app shell request should revalidate once');
-  assert.equal(fetchCalls[0].options.cache, 'no-cache', 'app shell revalidation should bypass browser HTTP cache');
-  assert.equal((await cache.match(request)).body, 'new-style', 'revalidated app shell response should replace stale cache');
+  assert.equal(hitResponse.body, 'cached-style', 'precached app shell request should return cached content immediately');
+  assert.equal(fetchCalls.length, 0, 'precached app shell hit should avoid version-skewing background writes');
+
+  const missRequest = new FakeRequest('https://reader.example.test/src/app.mjs');
+  queueFetch(new FakeResponse('fetched-app'));
+  const missEvent = makeEvent({ request: missRequest });
+  eventHandlers.get('fetch')(missEvent);
+  const missResponse = await missEvent.responses[0];
+  await drainWaitUntil();
+
+  assert.equal(missResponse.body, 'fetched-app', 'uncached app shell request should fetch from network');
+  assert.equal(fetchCalls.length, 1, 'cache miss should trigger one network fetch');
+  assert.equal(fetchCalls[0].options.cache, 'no-cache', 'cache miss fetch should bypass browser HTTP cache');
+  assert.equal((await cache.match(missRequest)).body, 'fetched-app', 'successful cache miss fetch should populate cache');
 }
 
 async function testVendorOfflineFallback() {
@@ -300,8 +308,8 @@ async function testUnknownVendorPathIsNotIntercepted() {
 async function run() {
   const tests = [
     ['versioned cache install/activate', testInstallAndActivateVersionedCaches],
-    ['vendor stale-while-revalidate', testVendorUsesStaleWhileRevalidate],
-    ['app shell stale-while-revalidate', testAppShellUsesStaleWhileRevalidate],
+    ['vendor atomic cache-first', testVendorUsesCacheFirst],
+    ['app shell atomic cache-first and cache-miss fill', testAppShellUsesCacheFirstAndCachesMisses],
     ['vendor offline fallback', testVendorOfflineFallback],
     ['navigation fallback on HTTP error', testCanonicalNavigationFallsBackOnServerError],
     ['non-canonical navigation preserves HTTP error', testNonCanonicalNavigationKeepsServerError],

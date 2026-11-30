@@ -124,10 +124,16 @@ class MockNode {
   }
 
   closest(selector) {
-    const tags = selector.split(',').map(value => value.trim().toUpperCase());
+    const parts = selector.split(',').map(value => value.trim()).filter(Boolean);
     let current = this;
     while (current) {
-      if (current.tagName && tags.includes(current.tagName.toUpperCase())) return current;
+      for (const part of parts) {
+        if (part.startsWith('.')) {
+          if (current._classSet && current._classSet.has(part.slice(1))) return current;
+        } else if (current.tagName && current.tagName.toUpperCase() === part.toUpperCase()) {
+          return current;
+        }
+      }
       current = current.parentNode;
     }
     return null;

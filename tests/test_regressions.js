@@ -1966,6 +1966,112 @@ function withSavedGlobals(keys, fn) {
   });
   console.log('✓ Incremental lazy chunk TTS indexing, wrapping, and seamless multi-chunk chaining verified.');
 
+  console.log('\n--- 62. Lazy TTS: Hovering ahead while playing must not skip intermediate chunks ---');
+  await withSavedGlobals(['SpeechSynthesisUtterance'], async () => {
+    global.SpeechSynthesisUtterance = FakeUtterance;
+    const hoverDoc = new MockDocument();
+    const hoverContainer = hoverDoc.createElement('article');
+    const chunks = [];
+    for (let idx = 0; idx < 4; idx += 1) {
+      const c = hoverDoc.createElement('div');
+      c.classList.add('reader-chunk');
+      const p = hoverDoc.createElement('p');
+      p.appendChild(hoverDoc.createTextNode(`Chunk${idx} alpha beta.`));
+      c.appendChild(p);
+      hoverContainer.appendChild(c);
+      chunks.push({ c, p });
+    }
+
+    const hoverSpoken = [];
+    let pendingUtterance = null;
+    const hoverSynth = {
+      speaking: false,
+      speak(utterance) {
+        this.speaking = true;
+        hoverSpoken.push(utterance.text);
+        pendingUtterance = utterance;
+        if (utterance.onstart) utterance.onstart();
+      },
+      cancel() { this.speaking = false; },
+      pause() {},
+      resume() {}
+    };
+    const hoverCtx = createAppContext({
+      readerContent: hoverContainer,
+      voiceRateInput: { value: '1.0' }
+    }, hoverDoc);
+    hoverCtx.runtime.tts.supported = true;
+    hoverCtx.runtime.tts.synth = hoverSynth;
+    const hoverController = createTTS(hoverCtx, { ui: mockUI });
+
+    hoverController.startSpeech(0);
+    // Simulate pointerover on chunk 2 (index 2) while chunk 0 is actively playing
+    const didTokenize = hoverController.tokenizeElementChunk(chunks[2].p);
+    assert.strictEqual(didTokenize, true, 'Hovering chunk 2 must tokenize chunk 2');
+
+    let guard = 0;
+    while (hoverCtx.runtime.tts.state === 'playing' && pendingUtterance && guard < 10) {
+      guard += 1;
+      const u = pendingUtterance;
+      pendingUtterance = null;
+      if (u.onend) u.onend();
+    }
+
+    assert.deepStrictEqual(
+      hoverSpoken,
+      ['Chunk0 alpha beta.', 'Chunk1 alpha beta.', 'Chunk2 alpha beta.', 'Chunk3 alpha beta.'],
+      `Hovering ahead during playback must not skip chunks: got ${JSON.stringify(hoverSpoken)}`
+    );
+    assert.strictEqual(hoverCtx.runtime.tts.state, 'idle', 'TTS should finish cleanly after speaking all chunks');
+  });
+  console.log('✓ Lazy TTS hover-ahead chunk preservation verified.');
+
+  console.log('\n--- 63. Markdown Fast-Path: O(n) pathological guards, GFM parity, and ref-link scoping ---');
+  const quadStart = Date.now();
+  parser.parseMarkdownToHtml('[a '.repeat(4000), false);
+  parser.parseMarkdownToHtml('[a '.repeat(4000) + '](https://example.com)', false);
+  parser.parseMarkdownToHtml('<a '.repeat(4000), false);
+  parser.parseMarkdownToHtml('[a]('.repeat(4000), false);
+  parser.parseMarkdownToHtml('[a]('.repeat(4000) + ')', false);
+  parser.parseMarkdownToHtml('~a '.repeat(4000), false);
+  const quadElapsed = Date.now() - quadStart;
+  assert(quadElapsed < 1000, `Pathological inline inputs must remain O(n), took ${quadElapsed}ms`);
+
+  assert.strictEqual(
+    parser.parseMarkdownToHtml('~one~ and ~~two~~ and ~ not ~', false),
+    '<p><del>one</del> and <del>two</del> and ~ not ~</p>\n',
+    'Single- and double-tilde GFM strikethrough must match marked'
+  );
+  assert(
+    parser.parseMarkdownToHtml('> ---', false).includes('<hr>'),
+    'Blockquote thematic break must render <hr>'
+  );
+  assert(
+    parser.parseMarkdownToHtml('> | a | b |\n> | - | - |\n> | 1 | 2 |', false).includes('<table>'),
+    'Blockquote GFM table must render <table>'
+  );
+  assert(
+    parser.parseMarkdownToHtml('>     const x = 1;', false).includes('<pre><code>'),
+    'Blockquote indented code must render <pre><code>'
+  );
+  const paraTableHtml = parser.parseMarkdownToHtml('Intro line\n| a | b |\n| - | - |\n| 1 | 2 |', false);
+  assert(
+    paraTableHtml.includes('<p>Intro line</p>') && paraTableHtml.includes('<table>'),
+    `Paragraph followed immediately by GFM table must render both blocks: ${paraTableHtml}`
+  );
+  const titledHeadingHtml = parser.parseMarkdownToHtml('# See [Docs](https://example.com "Title")', false);
+  assert(
+    titledHeadingHtml.includes('id="see-docs"'),
+    `Heading with titled link must slugify plain text only: ${titledHeadingHtml}`
+  );
+  const fencedRefStream = parser.createChunkedMarkdownStream('```\n[INFO]: https://example.com\n```\n\nHello world', false);
+  assert.strictEqual(fencedRefStream.isFallback, false, 'Reference-like lines inside fenced code must not force fallback');
+  const logLineStream = parser.createChunkedMarkdownStream('[INFO]: server started successfully\n\nHello world', false);
+  assert.strictEqual(logLineStream.isFallback, false, 'Multi-word log lines like [INFO]: server started must not force fallback');
+  const realRefStream = parser.createChunkedMarkdownStream('[docs]: https://example.com\n\nSee [docs].', false);
+  assert.strictEqual(realRefStream.isFallback, true, 'Real reference link definitions must still use full Marked fallback');
+  console.log(`✓ Pathological inline O(n) guards (${quadElapsed}ms), GFM parity, and ref-link scoping verified.`);
+
   console.log('\n====================================================');
   console.log('ALL REGRESSION TESTS PASSED SUCCESSFULLY');
   console.log('====================================================\n');

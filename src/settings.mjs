@@ -192,7 +192,7 @@ export function createSettings(context, { onResetToolbarTimer, isMobileSheetLayo
   }
 
   function setLetterSpacing(value) {
-    const next = clampNumber(value, DEFAULT_LETTER_SPACING, -0.03, 0.15);
+    const next = Number(clampNumber(value, DEFAULT_LETTER_SPACING, -0.03, 0.15).toFixed(3));
     if (els.letterSpacingInput) els.letterSpacingInput.value = next;
     if (els.letterSpacingVal) els.letterSpacingVal.textContent = `${next}em`;
     if (els.readerContent && els.readerContent.style) els.readerContent.style.letterSpacing = `${next}em`;

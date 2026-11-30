@@ -1,7 +1,7 @@
 'use strict';
 
 // Bump CACHE_NAME whenever APP_SHELL files change so updates install into a fresh cache atomically.
-const CACHE_NAME = 'reader-webapp-shell-v17';
+const CACHE_NAME = 'reader-webapp-shell-v18';
 const CACHE_PREFIX = 'reader-webapp-';
 const APP_SHELL = [
   './',
@@ -109,22 +109,21 @@ async function navigationResponse(request) {
   }
 }
 
-async function staleWhileRevalidate(request, event) {
+async function cacheFirstAppShell(request) {
   const cache = await caches.open(CACHE_NAME);
   const cacheKey = getRequestUrl(request);
   const cached = await cache.match(cacheKey);
-  const networkUpdate = fetch(request, { cache: 'no-cache' })
-    .then(async response => {
-      if (response && response.ok) {
-        await safeCachePut(cache, cacheKey, response.clone());
-      }
-      return response;
-    });
-
-  event.waitUntil(networkUpdate.catch(() => undefined));
-
   if (cached) return cached;
-  return networkUpdate.catch(() => Response.error());
+
+  try {
+    const response = await fetch(request, { cache: 'no-cache' });
+    if (response && response.ok) {
+      await safeCachePut(cache, cacheKey, response.clone());
+    }
+    return response || Response.error();
+  } catch (err) {
+    return Response.error();
+  }
 }
 
 self.addEventListener('install', event => {
@@ -158,6 +157,6 @@ self.addEventListener('fetch', event => {
   }
 
   if (isCanonicalAppShellRequest(request)) {
-    event.respondWith(staleWhileRevalidate(request, event));
+    event.respondWith(cacheFirstAppShell(request));
   }
 });

@@ -16,6 +16,10 @@ export function createUI(context) {
   }
 
   function clearStatus() {
+    if (typeof window !== 'undefined' && window.clearTimeout && state.statusTimer !== null) {
+      window.clearTimeout(state.statusTimer);
+      state.statusTimer = null;
+    }
     updateStatusTarget(els.statusMessage, '', 'info');
     updateStatusTarget(els.readerStatusMessage, '', 'info');
   }

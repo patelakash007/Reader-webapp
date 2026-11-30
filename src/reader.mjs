@@ -76,7 +76,6 @@ export function createReader(context, { ui, tts, getSettings }) {
     }
     const settings = getSettings();
     if (settings) settings.resetSettingsSections();
-    if (els.toolbar) ui.setContainerFocusable(els.toolbar, true);
     resetToolbarTimer();
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       window.scrollTo(0, 0);

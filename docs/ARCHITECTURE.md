@@ -42,7 +42,7 @@ flowchart TD
 
 `createAppContext(els, doc)` separates state into two buckets:
 - **`context.state`**: UI/interaction state (current text, active preset/mode, timers, carousel drag and swipe gesture tracking).
-- **`context.runtime`**: Operational state split into `runtime.reader` (`activeRenderId`, `lastActiveElement`) and `runtime.tts` (voices, word spans/metadata, chunk queue, playback state machine, timers, monotonic `speechGeneration`, mobile/support flags).
+- **`context.runtime`**: Operational state split into `runtime.reader` (`activeRenderId`, `lastActiveElement`, `flushRender`) and `runtime.tts` (voices, word spans/metadata, `chunkEntries`, `activeSpan`, chunk queue, playback state machine, timers, monotonic `speechGeneration`, mobile/support flags).
 
 ## Module Reference (`src/`)
 
@@ -52,39 +52,40 @@ flowchart TD
 | `constants.mjs` | Character limit (`1,000,000`), valid fonts/sizes/themes, `THEME_COLORS`, 20 presets (`lightPresets`, `darkPresets`), and TTS timing/chunk/speed constants |
 | `context.mjs` | Shared per-document `state` and `runtime` container |
 | `dom.mjs` | Centralized DOM lookup (`collectElements`) |
-| `markdown-parser.mjs` | Custom `Marked` instance, linear-time (`O(n)`) `emStrong` ReDoS guard, URL allowlisting, HTML escaping, heading ID slugification & deduplication, reserved ID protection, smart heading heuristics, and `enforceExtractedTextLimit()` |
+| `markdown-parser.mjs` | Linear-time (`O(n)`) block/inline Markdown scanner (`createChunkedMarkdownStream`) with vendored `Marked` fallback, ReDoS/quadratic delimiter guards, URL allowlisting, HTML escaping, heading ID slugification & deduplication, reserved ID protection, smart heading heuristics, and `enforceExtractedTextLimit()` |
 | `preset-carousel.mjs` | Preset track animation, on-demand rAF drag physics, touch/mobile swipe gestures with two-finger pinch cancellation, gesture hint toast (`<Mode> · <desc>`), and keyboard shortcut eligibility |
 | `reader-navigation.mjs` | Mobile bottom sheet dialog semantics (`role="dialog"`, `aria-modal="true"`), `--mobile-sheet-height` CSS variable sync, focus trap (including the `position: fixed` `#mobileFab` Close pill), scroll lock, and viewport resize synchronization |
-| `reader-renderer.mjs` | Asynchronous, frame-budgeted Markdown token rendering with render-ID cancellation and threshold-gated loading overlay |
+| `reader-renderer.mjs` | Streaming, frame-budgeted Markdown rendering into `.reader-chunk` (`content-visibility: auto`) containers with render-ID cancellation and paint-scheduled fallback loader |
 | `reader.mjs` | View switching (`enterReader`/`goBack`), scroll progress bar, desktop/tablet toolbar auto-hide/hover lock and tap-reveal guards, click-to-speak gating, and global keyboard handling |
 | `settings.mjs` | Font, theme, `theme-color` meta sync, size, live typography readouts (`line-height`, `letter-spacing`, responsive margin cap), exclusive accordion toggling, and `.tts-interactive` class sync |
-| `tts-core.mjs` | 190-character boundary chunking, voice deduplication/sorting/selection, and non-destructive DOM word tokenization |
+| `tts-core.mjs` | 190-character boundary chunking, voice deduplication/sorting/selection, linear-time DOM text collector, and incremental lazy `.reader-chunk` indexer/tokenizer |
 | `tts-controller.mjs` | Web Speech API playback state machine, synchronous `speak()` exception recovery, inline SVG play/pause icons, word highlighting, fallback estimation timer, desktop keep-alive, and page visibility/hide recovery |
 | `ui.mjs` | Single-active-banner status routing (`#statusMessage` / `#readerStatusMessage`), loading overlay, debounced polite `aria-live` announcer (`#liveAnnouncer`), and `inert`/`tabindex` focusability management |
 | `utils.mjs` | `escapeHtml`, `formatError`, numeric/index clamping, `getElementTarget`, `getScrollTop`, capability-based `isMobileDevice`, `getDoc`, `isListenSectionOpen`, and `cancelPendingRender` |
 
 ## Markdown Parsing & Security Pipeline
 
-All pasted input flows through `enforceExtractedTextLimit()` (enforcing `MAX_EXTRACTED_TEXT_CHARS = 1_000_000`) and then `createMarkdownRenderer()` in `src/markdown-parser.mjs`:
+All pasted input flows through `enforceExtractedTextLimit()` (enforcing `MAX_EXTRACTED_TEXT_CHARS = 1_000_000`) and then `createChunkedMarkdownStream()` (or `createMarkdownRenderer()`) in `src/markdown-parser.mjs`:
 
-- **Parser engine:** Uses vendored `marked` v15.0.12 (`vendor/marked.esm.mjs`) configured with `gfm: true`, `breaks: false`.
-- **HTML neutralization:** The custom `html` renderer escapes raw HTML tokens with `escapeHtml()`, preventing script injection or arbitrary markup.
+- **Parser engine:** Uses a custom linear-time (`O(n)`) block and inline scanner (`createFastBlockScanner` / `parseInlineFast`) for standard CommonMark/GFM constructs, delegating reference-style link documents (detected outside fenced code blocks via `hasReferenceLinkDefs()`) and complex nested blocks (loose/indented lists, complex blockquotes, raw HTML blocks, bare autolinks, and titled/nested links) to vendored `marked` v15.0.12 (`vendor/marked.esm.mjs`, configured with `gfm: true`, `breaks: false`).
+- **HTML neutralization:** Both the fast-path parser and `marked`'s custom `html` renderer escape raw HTML with `escapeHtml()`, preventing script injection or arbitrary markup.
 - **Link allowlist (`normalizeSafeLinkHref`):** Decodes HTML entities, trims whitespace, rejects ASCII control characters (`<= 0x1F`, `0x7F`), rejects protocol-relative URLs (`//...`), and only permits `http:`, `https:`, `ftp:`, `mailto:`, single-slash root-relative paths (`/...`), and fragment anchors (`#...`). Unsafe links render as plain anchor text; non-fragment links receive `target="_blank" rel="noopener noreferrer"`.
 - **Image handling:** Markdown images render as `[Image: <escaped alt>]` so no external image requests occur.
 - **Tables & task lists:** Tables are wrapped in `<div class="table-wrap">` for horizontal scrolling, with explicit CSS rules for `th[align="center"]`, `td[align="center"]`, `th[align="right"]`, and `td[align="right"]` preserving GFM column alignment; GFM task list items render disabled checkboxes.
-- **Linear-time emphasis ReDoS guard (`buildEmStrongIndex`):** The custom `tokenizer.emStrong` hook builds `Int32Array` prefix-balance and suffix-closing-count tables (queried via binary search in `findFirstEventAtOrAfter`) for masked sources `>= 64` characters to reject impossible unclosed `*` and `_` delimiters in `O(n)` time, delegates valid emphasis to `marked`'s default tokenizer (`return false`), and clears the per-pass cache in a `finally` block inside `tokenize()`.
+- **Linear-time ReDoS & quadratic guards:** `parseInlineFast` uses CommonMark delimiter-stack opener bottoms plus lazy linear-time match/failure guards for unclosed `*`, `_`, `~`, `` ` ``, `<`, `[`, and `(` sequences. The `marked` fallback's `tokenizer.emStrong` hook builds `Int32Array` prefix-balance and suffix-closing-count tables (`buildEmStrongIndex`, queried via binary search in `findFirstEventAtOrAfter`) for masked sources `>= 64` characters, and clears the per-pass cache in a `finally` block on every `marked` invocation.
 - **Heading IDs & Smart Headings:**
   - Single-line standalone all-caps paragraphs (4–55 chars) are promoted to `<h2>` unless excluded by false-positive guards (e.g., `NOTE`, `WARNING`, `CAUTION`, `PLEASE`, `DO NOT`, `NOTICE`, or short acronym joins like `CPU AND GPU`).
-  - Headings receive Unicode-aware slugified IDs deduplicated per document (`-1`, `-2`, …) and checked against `RESERVED_DOM_IDS` so user content can never collide with app-shell element IDs.
+  - Headings receive Unicode-aware slugified IDs deduplicated in `O(1)` per document (`-1`, `-2`, … via per-slug counters) and checked against `RESERVED_DOM_IDS` so user content can never collide with app-shell element IDs.
 - **CSP defense-in-depth:** `index.html` declares `default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'`.
 
 ## Incremental Rendering & Concurrency
 
 `src/reader-renderer.mjs` prevents UI freezes on large documents:
 
-- Each `renderTextAsync()` call increments `runtime.reader.activeRenderId`, invalidates any previous TTS tokenization, and defers tokenization via `setTimeout(..., 0)` so initial UI state settles cleanly.
-- To avoid loader flicker on short pastes, the loading overlay is shown immediately only when input exceeds `LOADER_CHAR_THRESHOLD = 50_000` characters, or lazily if chunked rendering yields across multiple frames.
-- Tokens are sliced and rendered incrementally via `insertAdjacentHTML('beforeend', html)` using a **12 ms** frame budget and a **30,000-character** per-frame cap, yielding via `requestAnimationFrame` (or `setTimeout(..., 0)` in non-browser environments).
+- Each `renderTextAsync()` call increments `runtime.reader.activeRenderId`, clears `runtime.reader.flushRender`, invalidates any previous TTS tokenization, and defers rendering via `queueMicrotask` (falling back to `setTimeout(..., 0)`).
+- **Short & medium pastes (`<= 30,000` chars):** Rendered in a single pass; pastes over `CHUNK_WRAP_THRESHOLD = 10,000` characters are wrapped in `<div class="reader-chunk">` containers (`content-visibility: auto; contain-intrinsic-block-size: auto 1800px`) for layout containment and lazy TTS indexing.
+- **Large pastes (`> 30,000` chars):** Paints the first `FIRST_CHUNK_CHARS = 6,000`-character chunk immediately, calls `onComplete` (`enterReader`), and streams remaining `STREAM_CHUNK_CHARS = 18,000`-character chunks across animation frames using a **10 ms** frame budget (`FRAME_BUDGET_MS = 10`). Exposes `runtime.reader.flushRender` so TTS can synchronously flush remaining chunks if playback or a click-to-speak jump reaches the end.
+- **Reference-link fallback:** When `stream.isFallback` is true and input exceeds `STREAM_THRESHOLD`, displays the loading overlay and schedules the synchronous full-document `marked` parse after paint (`scheduleAfterPaint`) so the spinner actually renders before parsing.
 - Every async step checks `renderId === runtime.reader.activeRenderId`. Calling `goBack()`, `clearText()`, or starting another render increments `activeRenderId`, immediately aborting in-flight work so stale DOM or callbacks cannot leak.
 
 ## Responsive Layout, Theming & Accessibility
@@ -100,7 +101,7 @@ All pasted input flows through `enforceExtractedTextLimit()` (enforcing `MAX_EXT
 
 The TTS subsystem is split into pure helpers (`src/tts-core.mjs`) and the stateful controller (`src/tts-controller.mjs`):
 
-- **Lazy DOM Tokenization (`tokenizeReaderDOM`):** Runs only when narration starts or click-to-speak is triggered (never on initial document render). It uses a `TreeWalker` to wrap words in `<span class="tts-word" data-word-idx="N">` while preserving nested inline markup, `<br>` boundaries, inter-word/trailing whitespace, and block separations (`\n\n`). Re-running tokenization unwraps existing `.tts-word` spans first so it is idempotent.
+- **Lazy DOM Tokenization (`tokenizeReaderDOM` & `createLazyChunkIndexer`):** Runs only when narration starts or click-to-speak is triggered (never on initial document render). A single-pass linear `collectTextRuns()` collector wraps words in `<span class="tts-word" data-word-idx="N">` while preserving nested inline markup, `<br>` boundaries, inter-word/trailing whitespace, and block separations (`\n\n`). On multi-chunk (`.reader-chunk`) documents, `createLazyChunkIndexer()` indexes and wraps only the active or hovered chunk(s) on demand while `tts-controller.mjs` tracks `queuedChunkCount` so hovering ahead never skips unqueued chunks. Re-running full tokenization unwraps existing `.tts-word` spans first so it is idempotent.
 - **Click-to-Speak:** Gated by `isClickToSpeakEnabled()` (active only when TTS is playing/paused or the Speech settings section is expanded) and ignores active text selections, links, and buttons.
 - **Chunking (`chunkText`):** Splits spoken text into chunks targeting `CHUNK_TARGET = 190` characters (avoiding browser utterance length/15-second drop limits), preferring sentence boundaries (`[.!?]`), then clause boundaries (`[,;:]`), then whitespace, and adjusting split points to avoid bisecting UTF-16 surrogate pairs.
 - **Playback Concurrency & Error Recovery:** Every start/restart/stop/mobile-pause increments `session.speechGeneration`; utterance callbacks (`onstart`, `onboundary`, `onend`, `onerror`) ignore stale generations. `speakChunk()` wraps utterance construction and `synth.speak()` in a `try / catch` block (handling synchronous exceptions such as `NotAllowedError` alongside asynchronous `utterance.onerror` events), surfacing an error status banner, resetting state and active word highlights via `stopTTS()`, and returning a boolean so `startSpeech()` and `resumeSpeech()` only announce active narration when `speak()` succeeds.
@@ -113,11 +114,11 @@ The TTS subsystem is split into pure helpers (`src/tts-core.mjs`) and the statef
 
 ## Service Worker (`sw.js`)
 
-- **Atomic precaching (`install`):** Precaches all 24 `APP_SHELL` URLs into `CACHE_NAME` (`reader-webapp-shell-v16`) with `{ cache: 'reload' }` and calls `self.skipWaiting()`.
+- **Atomic precaching (`install`):** Precaches all 24 `APP_SHELL` URLs into `CACHE_NAME` (`reader-webapp-shell-v18`) with `{ cache: 'reload' }` and calls `self.skipWaiting()`.
 - **Cache cleanup (`activate`):** Deletes stale caches matching `reader-webapp-*` and calls `self.clients.claim()`.
 - **Fetch strategies:**
   - **Canonical navigations (`./`, `./index.html`):** Network-first (`cache: 'no-cache'`), mirroring successful responses under both `ROOT_URL` and `INDEX_URL`, falling back to the cached app shell when offline or when a non-OK response occurs.
-  - **Canonical app-shell assets:** Stale-while-revalidate (serves cached asset immediately while refreshing in the background via `event.waitUntil()`).
+  - **Canonical app-shell assets:** Atomic cache-first (`cacheFirstAppShell`) — serves precached assets immediately from `CACHE_NAME` without mutating the active cache in place (preventing cross-module ES version skew), fetching with `cache: 'no-cache'` and populating the cache only on cache misses.
   - **Everything else:** Passes through to the network untouched.
 
 ## Verification Layers

@@ -145,14 +145,28 @@ export function createReaderRenderer(context, { ui, tts }) {
 
       try {
         if (stream.isFallback) {
-          if (sourceText.length > STREAM_THRESHOLD) showLoaderIfAllowed();
-          const fullHtml = stream.nextChunk(sourceText.length);
-          if (renderId !== runtime.reader.activeRenderId) return;
-          if (fullHtml && els.readerContent) {
-            els.readerContent.insertAdjacentHTML('beforeend', fullHtml);
+          const runFallbackRender = () => {
+            if (renderId !== runtime.reader.activeRenderId) return;
+            try {
+              const fullHtml = stream.nextChunk(sourceText.length);
+              if (renderId !== runtime.reader.activeRenderId) return;
+              if (fullHtml && els.readerContent) {
+                els.readerContent.insertAdjacentHTML('beforeend', fullHtml);
+              }
+              hideLoaderIfShown();
+              if (onComplete && renderId === runtime.reader.activeRenderId) onComplete();
+            } catch (err) {
+              if (renderId !== runtime.reader.activeRenderId) return;
+              hideLoaderIfShown();
+              ui.showStatus(`Could not render this text safely: ${formatError(err)}`, 'error');
+            }
+          };
+          if (sourceText.length > STREAM_THRESHOLD) {
+            showLoaderIfAllowed();
+            scheduleAfterPaint(runFallbackRender);
+          } else {
+            runFallbackRender();
           }
-          hideLoaderIfShown();
-          if (onComplete && renderId === runtime.reader.activeRenderId) onComplete();
           return;
         }
 

@@ -27,6 +27,7 @@ export function createTTS(context, { ui }) {
   const session = runtime.tts;
   let initialized = false;
   let lazyIndexer = null;
+  let queuedChunkCount = 0;
 
   function clearPageHideTimer() {
     if (session.pageHideTimer) {
@@ -70,18 +71,29 @@ export function createTTS(context, { ui }) {
   function appendNextLazyChunkToSpeech() {
     if (!lazyIndexer) return false;
     while (lazyIndexer) {
-      if (!lazyIndexer.hasMore() && runtime.reader && typeof runtime.reader.flushRender === 'function') {
-        runtime.reader.flushRender();
+      let raw;
+      let startOffset;
+      if (queuedChunkCount < lazyIndexer.chunkEntries.length) {
+        const entry = lazyIndexer.chunkEntries[queuedChunkCount];
+        queuedChunkCount += 1;
+        raw = lazyIndexer.text.slice(entry.startCharOffset, entry.endCharOffset);
+        startOffset = entry.startCharOffset;
+      } else {
+        if (!lazyIndexer.hasMore() && runtime.reader && typeof runtime.reader.flushRender === 'function') {
+          runtime.reader.flushRender();
+        }
+        if (!lazyIndexer.hasMore()) return false;
+        const next = lazyIndexer.indexNextChunk();
+        if (!next) return false;
+        queuedChunkCount = lazyIndexer.chunkEntries.length;
+        session.fullSpokenText = lazyIndexer.text;
+        raw = next.deltaText;
+        startOffset = next.startOffset;
       }
-      if (!lazyIndexer.hasMore()) return false;
-      const next = lazyIndexer.indexNextChunk();
-      if (!next) return false;
-      session.fullSpokenText = lazyIndexer.text;
-      const raw = next.deltaText;
       let trimStart = 0;
       while (trimStart < raw.length && /\s/.test(raw[trimStart])) trimStart += 1;
       if (trimStart >= raw.length) continue;
-      const newChunks = chunkText(raw.slice(trimStart), next.startOffset + trimStart);
+      const newChunks = chunkText(raw.slice(trimStart), startOffset + trimStart);
       if (newChunks.length) {
         for (let i = 0; i < newChunks.length; i += 1) {
           session.chunks.push(newChunks[i]);
@@ -198,6 +210,7 @@ export function createTTS(context, { ui }) {
     const indexer = createLazyChunkIndexer(els.readerContent);
     if (indexer) {
       lazyIndexer = indexer;
+      queuedChunkCount = 0;
       const desiredIdx = Math.max(0, targetWordIndex);
       indexer.indexUpToWord(desiredIdx);
       if (indexer.wordMeta.length <= desiredIdx && runtime.reader && typeof runtime.reader.flushRender === 'function') {
@@ -219,6 +232,7 @@ export function createTTS(context, { ui }) {
       runtime.reader.flushRender();
     }
     lazyIndexer = null;
+    queuedChunkCount = 0;
     session.chunkEntries = [];
     const result = doc ? tokenizeReaderDOM(els.readerContent, doc) : tokenizeReaderDOM(els.readerContent);
     session.wordSpans = result.spans;
@@ -234,6 +248,7 @@ export function createTTS(context, { ui }) {
     session.chunkEntries = [];
     session.activeSpan = null;
     lazyIndexer = null;
+    queuedChunkCount = 0;
     session.fullSpokenText = '';
     session.chunks = [];
     session.chunkIndex = 0;
@@ -499,6 +514,7 @@ export function createTTS(context, { ui }) {
     const meta = session.wordMeta[index];
     const startChar = meta ? meta.start : 0;
     session.chunks = chunkText(session.fullSpokenText.slice(startChar), startChar);
+    queuedChunkCount = lazyIndexer ? lazyIndexer.chunkEntries.length : 0;
     session.chunkIndex = 0;
     session.finishing = false;
     session.visibilityInterrupted = false;

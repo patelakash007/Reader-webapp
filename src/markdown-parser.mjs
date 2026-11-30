@@ -553,6 +553,102 @@ function parseCodeSpanContent(raw) {
   return normalized;
 }
 
+function parseInlineWithMarked(src, extractPlain) {
+  try {
+    if (!extractPlain) return defaultMarkedInstance.parseInline(src);
+    const opts = defaultMarkedInstance.defaults;
+    const tokens = defaultMarkedInstance.Lexer.lexInline(src, opts);
+    INLINE_RESULT.html = defaultMarkedInstance.Parser.parseInline(tokens, opts);
+    INLINE_RESULT.plain = extractTokenText({ tokens });
+    return INLINE_RESULT;
+  } finally {
+    clearMarkedCache();
+  }
+}
+
+function buildBracketMatchMap(src) {
+  const len = src.length;
+  const map = new Map();
+  const stack = [];
+  const failedTicks = new Set();
+  let p = 0;
+  while (p < len) {
+    const c = src.charCodeAt(p);
+    if (c === 92 && p + 1 < len) {
+      p += 2;
+      continue;
+    }
+    if (c === 96) {
+      let te = p + 1;
+      while (te < len && src.charCodeAt(te) === 96) te += 1;
+      const tickCount = te - p;
+      if (!failedTicks.has(tickCount)) {
+        const cl = findMatchingCodeSpanClose(src, te, tickCount);
+        if (cl !== -1) {
+          p = cl + tickCount;
+          continue;
+        }
+        failedTicks.add(tickCount);
+      }
+      p = te;
+      continue;
+    }
+    if (c === 91) {
+      stack.push(p);
+    } else if (c === 93 && stack.length > 0) {
+      map.set(stack.pop(), p);
+    }
+    p += 1;
+  }
+  return map;
+}
+
+function buildParenMatchMap(src, startFrom) {
+  const len = src.length;
+  const map = new Map();
+  const stack = [];
+  let p = startFrom;
+  while (p < len) {
+    const c = src.charCodeAt(p);
+    if (c === 92 && p + 1 < len) {
+      p += 2;
+      continue;
+    }
+    if (c === 40) {
+      stack.push(p);
+    } else if (c === 41 && stack.length > 0) {
+      map.set(stack.pop(), p);
+    } else if (c === 32 || c === 9 || c === 10 || c === 13) {
+      stack.length = 0;
+    }
+    p += 1;
+  }
+  return map;
+}
+
+function findMatchingTildeClose(src, start, count) {
+  const len = src.length;
+  let p = start;
+  while (p < len) {
+    const idx = src.indexOf('~', p);
+    if (idx === -1) return -1;
+    let end = idx + 1;
+    while (end < len && src.charCodeAt(end) === 126) end += 1;
+    if (end - idx === count && idx > start && !isWsChar(src.charCodeAt(idx - 1))) {
+      // Skip escaped tilde (\~)
+      let bs = 0;
+      let b = idx - 1;
+      while (b >= start && src.charCodeAt(b) === 92) {
+        bs += 1;
+        b -= 1;
+      }
+      if ((bs & 1) === 0) return idx;
+    }
+    p = end;
+  }
+  return -1;
+}
+
 // Parse inline Markdown in strictly O(n) time.
 // 1) V8 SIMD regex immediately returns plain text with ZERO allocations.
 // 2) Single-pass direct string builder handles code spans, links, images, and non-nested emphasis.
@@ -595,6 +691,13 @@ function parseInlineFast(src, extractPlain = false) {
   let hasAnyCloser = false;
   let checkedAstCloser = 0; // 0 = unknown, 1 = yes, -1 = no
   let checkedUndCloser = 0;
+  let noCloseAngle = false;
+  let failedTickCounts = null;
+  let failedTildeMask = 0;
+  let lastLinkSep = -2;
+  let lastCloseParen = -2;
+  let bracketMatchMap = null;
+  let parenMatchMap = null;
   let textStart = 0;
   let plainSegDirty = false;
 
@@ -646,13 +749,7 @@ function parseInlineFast(src, extractPlain = false) {
         (c === 58 && i + 2 < len && src.charCodeAt(i + 1) === 47 && src.charCodeAt(i + 2) === 47) ||
         (c === 119 && i + 3 < len && src.charCodeAt(i + 1) === 119 && src.charCodeAt(i + 2) === 119 && src.charCodeAt(i + 3) === 46)
       ) {
-        const fallbackHtml = defaultMarkedInstance.parseInline(src);
-        if (extractPlain) {
-          INLINE_RESULT.html = fallbackHtml;
-          INLINE_RESULT.plain = src;
-          return INLINE_RESULT;
-        }
-        return fallbackHtml;
+        return parseInlineWithMarked(src, extractPlain);
       }
       i += 1;
       continue;
@@ -713,25 +810,31 @@ function parseInlineFast(src, extractPlain = false) {
       let tickEnd = i + 1;
       while (tickEnd < len && src.charCodeAt(tickEnd) === 96) tickEnd += 1;
       const tickCount = tickEnd - i;
-      const closeIdx = findMatchingCodeSpanClose(src, tickEnd, tickCount);
-      if (closeIdx !== -1) {
-        flushText(i);
-        const content = parseCodeSpanContent(src.slice(tickEnd, closeIdx));
-        pushLiteral(`<code>${escapeCodeHtml(content)}</code>`);
-        pushPlain(content);
-        i = closeIdx + tickCount;
-        textStart = i;
-        continue;
+      if (!failedTickCounts || !failedTickCounts.has(tickCount)) {
+        const closeIdx = findMatchingCodeSpanClose(src, tickEnd, tickCount);
+        if (closeIdx !== -1) {
+          flushText(i);
+          const content = parseCodeSpanContent(src.slice(tickEnd, closeIdx));
+          pushLiteral(`<code>${escapeCodeHtml(content)}</code>`);
+          pushPlain(content);
+          i = closeIdx + tickCount;
+          textStart = i;
+          continue;
+        }
+        if (!failedTickCounts) failedTickCounts = new Set();
+        failedTickCounts.add(tickCount);
       }
       i = tickEnd;
       continue;
     }
 
     if (c === 60) {
-      if (i + 1 < len) {
+      if (i + 1 < len && !noCloseAngle) {
         const next = src.charCodeAt(i + 1);
         const closeAngle = src.indexOf('>', i + 1);
-        if (closeAngle !== -1) {
+        if (closeAngle === -1) {
+          noCloseAngle = true;
+        } else {
           const inner = src.slice(i + 1, closeAngle);
           if (!inner.includes(' ') && !inner.includes('\n') && isAllowedProtocol(inner) && inner.includes(':')) {
             flushText(i);
@@ -767,45 +870,78 @@ function parseInlineFast(src, extractPlain = false) {
     }
 
     if (c === 91 || (c === 33 && i + 1 < len && src.charCodeAt(i + 1) === 91)) {
+      if (lastLinkSep === -2) lastLinkSep = src.lastIndexOf('](');
+      if (i >= lastLinkSep) {
+        i += 1;
+        continue;
+      }
       const isImage = c === 33;
-      const labelStart = isImage ? i + 2 : i + 1;
+      const openIdx = isImage ? i + 1 : i;
+      const labelStart = openIdx + 1;
       let j = labelStart;
       let bracketDepth = 1;
       let hasNestedLink = false;
       let labelSimple = true;
-      while (j < len && bracketDepth > 0) {
-        const cj = src.charCodeAt(j);
-        if (cj === 92 && j + 1 < len) {
-          labelSimple = false;
-          j += 2;
+      if (bracketMatchMap !== null) {
+        const matchedClose = bracketMatchMap.get(openIdx);
+        if (matchedClose === undefined) {
+          i += 1;
           continue;
         }
-        if (cj === 96) {
-          labelSimple = false;
-          let te = j + 1;
-          while (te < len && src.charCodeAt(te) === 96) te += 1;
-          const cl = findMatchingCodeSpanClose(src, te, te - j);
-          if (cl !== -1) {
-            j = cl + (te - j);
+        j = matchedClose;
+        bracketDepth = 0;
+        labelSimple = false;
+        if (!isImage && src.indexOf('[', labelStart) !== -1 && src.indexOf('[', labelStart) < j) {
+          hasNestedLink = true;
+        }
+      } else {
+        while (j < len && bracketDepth > 0) {
+          const cj = src.charCodeAt(j);
+          if (cj === 92 && j + 1 < len) {
+            labelSimple = false;
+            j += 2;
             continue;
           }
-          j = te;
-          continue;
+          if (cj === 96) {
+            labelSimple = false;
+            let te = j + 1;
+            while (te < len && src.charCodeAt(te) === 96) te += 1;
+            const tc = te - j;
+            if (!failedTickCounts || !failedTickCounts.has(tc)) {
+              const cl = findMatchingCodeSpanClose(src, te, tc);
+              if (cl !== -1) {
+                j = cl + tc;
+                continue;
+              }
+              if (!failedTickCounts) failedTickCounts = new Set();
+              failedTickCounts.add(tc);
+            }
+            j = te;
+            continue;
+          }
+          if (cj === 91) {
+            labelSimple = false;
+            bracketDepth += 1;
+            hasNestedLink = true;
+          } else if (cj === 93) {
+            bracketDepth -= 1;
+            if (bracketDepth === 0) break;
+          } else if (cj < 128 && (INLINE_TRIGGER[cj] === 1 || cj === 58 || cj === 119)) {
+            labelSimple = false;
+          }
+          j += 1;
         }
-        if (cj === 91) {
-          labelSimple = false;
-          bracketDepth += 1;
-          hasNestedLink = true;
-        } else if (cj === 93) {
-          bracketDepth -= 1;
-          if (bracketDepth === 0) break;
-        } else if (cj < 128 && (INLINE_TRIGGER[cj] === 1 || cj === 58 || cj === 119)) {
-          labelSimple = false;
+        if (bracketDepth > 0 && len >= 64) {
+          bracketMatchMap = buildBracketMatchMap(src);
         }
-        j += 1;
       }
 
       if (bracketDepth === 0 && j + 1 < len && src.charCodeAt(j + 1) === 40) {
+        if (lastCloseParen === -2) lastCloseParen = src.lastIndexOf(')');
+        if (j + 1 >= lastCloseParen) {
+          i += 1;
+          continue;
+        }
         let k = j + 2;
         while (k < len && isSpaceOrTab(src.charCodeAt(k))) k += 1;
         let destStart = k;
@@ -822,6 +958,12 @@ function parseInlineFast(src, extractPlain = false) {
             while (k < len && isSpaceOrTab(src.charCodeAt(k))) k += 1;
             if (k < len && src.charCodeAt(k) === 41) closeParen = k;
             else hasTitle = true;
+          }
+        } else if (parenMatchMap !== null) {
+          const matchedParen = parenMatchMap.get(j + 1);
+          if (matchedParen !== undefined) {
+            destEnd = matchedParen;
+            closeParen = matchedParen;
           }
         } else {
           let parenDepth = 0;
@@ -852,16 +994,13 @@ function parseInlineFast(src, extractPlain = false) {
             }
             k += 1;
           }
+          if (closeParen === -1 && !hasTitle && k >= len && len >= 64) {
+            parenMatchMap = buildParenMatchMap(src, j + 1);
+          }
         }
 
         if (hasTitle || (hasNestedLink && !isImage)) {
-          const fallbackHtml = defaultMarkedInstance.parseInline(src);
-          if (extractPlain) {
-            INLINE_RESULT.html = fallbackHtml;
-            INLINE_RESULT.plain = src;
-            return INLINE_RESULT;
-          }
-          return fallbackHtml;
+          return parseInlineWithMarked(src, extractPlain);
         }
 
         if (closeParen !== -1 && destEnd >= destStart) {
@@ -908,34 +1047,37 @@ function parseInlineFast(src, extractPlain = false) {
     }
 
     if (c === 126) {
-      if (i + 1 < len && src.charCodeAt(i + 1) === 126) {
-        let runEnd = i + 2;
-        while (runEnd < len && src.charCodeAt(runEnd) === 126) runEnd += 1;
-        if (runEnd - i === 2) {
-          const closeIdx = src.indexOf('~~', runEnd);
-          if (closeIdx !== -1 && closeIdx > runEnd) {
-            flushText(i);
-            const inner = src.slice(runEnd, closeIdx);
-            if (extractPlain) {
-              const savedHtml = INLINE_RESULT.html;
-              const savedPlain = INLINE_RESULT.plain;
-              const innerRes = parseInlineFast(inner, true);
-              pushLiteral(`<del>${innerRes.html}</del>`);
-              pushPlain(innerRes.plain);
-              INLINE_RESULT.html = savedHtml;
-              INLINE_RESULT.plain = savedPlain;
-            } else {
-              pushLiteral(`<del>${parseInlineFast(inner, false)}</del>`);
-            }
-            i = closeIdx + 2;
-            textStart = i;
-            continue;
+      let runEnd = i + 1;
+      while (runEnd < len && src.charCodeAt(runEnd) === 126) runEnd += 1;
+      const count = runEnd - i;
+      if (
+        (count === 1 || count === 2) &&
+        (failedTildeMask & count) === 0 &&
+        runEnd < len &&
+        !isWsChar(src.charCodeAt(runEnd))
+      ) {
+        const closeIdx = findMatchingTildeClose(src, runEnd, count);
+        if (closeIdx !== -1 && closeIdx > runEnd) {
+          flushText(i);
+          const inner = src.slice(runEnd, closeIdx);
+          if (extractPlain) {
+            const savedHtml = INLINE_RESULT.html;
+            const savedPlain = INLINE_RESULT.plain;
+            const innerRes = parseInlineFast(inner, true);
+            pushLiteral(`<del>${innerRes.html}</del>`);
+            pushPlain(innerRes.plain);
+            INLINE_RESULT.html = savedHtml;
+            INLINE_RESULT.plain = savedPlain;
+          } else {
+            pushLiteral(`<del>${parseInlineFast(inner, false)}</del>`);
           }
+          i = closeIdx + count;
+          textStart = i;
+          continue;
         }
-        i = runEnd;
-        continue;
+        failedTildeMask |= count;
       }
-      i += 1;
+      i = runEnd;
       continue;
     }
 
@@ -1154,24 +1296,80 @@ function parseInlineFast(src, extractPlain = false) {
 
 // --- Fast block-level scanner ---
 
+function isValidRefDefDestinationRest(rest) {
+  const trimmed = rest.trim();
+  if (!trimmed) return true; // Destination may follow on the next line
+  if (trimmed.charCodeAt(0) === 60) {
+    const gt = trimmed.indexOf('>');
+    if (gt === -1) return false;
+    const after = trimmed.slice(gt + 1).trim();
+    if (!after) return true;
+    const fc = after.charCodeAt(0);
+    return fc === 34 || fc === 39 || fc === 40;
+  }
+  let i = 0;
+  while (i < trimmed.length && !isSpaceOrTab(trimmed.charCodeAt(i))) i += 1;
+  if (i === trimmed.length) return true;
+  const after = trimmed.slice(i).trim();
+  if (!after) return true;
+  const fc = after.charCodeAt(0);
+  return fc === 34 || fc === 39 || fc === 40;
+}
+
 function hasReferenceLinkDefs(src) {
-  let idx = src.indexOf(']:');
-  while (idx !== -1) {
-    let lineStart = src.lastIndexOf('\n', idx);
-    lineStart = lineStart === -1 ? 0 : lineStart + 1;
-    let p = lineStart;
+  if (!src.includes(']:')) return false;
+  const len = src.length;
+  let pos = 0;
+  let inFence = null;
+  while (pos < len) {
+    let lineEnd = src.indexOf('\n', pos);
+    if (lineEnd === -1) lineEnd = len;
+    const rawLineEnd = lineEnd > pos && src.charCodeAt(lineEnd - 1) === 13 ? lineEnd - 1 : lineEnd;
+    let p = pos;
     let spaces = 0;
-    while (p < idx && src.charCodeAt(p) === 32 && spaces < 4) {
+    while (p < rawLineEnd && src.charCodeAt(p) === 32 && spaces < 4) {
       p += 1;
       spaces += 1;
     }
-    if (spaces < 4 && src.charCodeAt(p) === 91) {
-      const after = src.charCodeAt(idx + 2);
-      if (after === 32 || after === 9 || after === 10 || after === 13 || Number.isNaN(after)) {
-        return true;
+    if (inFence) {
+      if (spaces < 4 && isFenceClose(src, p, rawLineEnd, inFence.ch, inFence.fenceLen)) {
+        inFence = null;
+      }
+      pos = lineEnd < len ? lineEnd + 1 : len;
+      continue;
+    }
+    if (spaces < 4 && p < rawLineEnd) {
+      const ch = src.charCodeAt(p);
+      if (ch === 96 || ch === 126) {
+        const fence = isFenceOpen(src, p, rawLineEnd);
+        if (fence) {
+          inFence = fence;
+          pos = lineEnd < len ? lineEnd + 1 : len;
+          continue;
+        }
+      }
+      if (ch === 91) {
+        const sep = src.indexOf(']:', p + 1);
+        if (sep !== -1 && sep < rawLineEnd) {
+          const after = sep + 2 < rawLineEnd ? src.charCodeAt(sep + 2) : 10;
+          if (after === 32 || after === 9 || after === 10) {
+            const rest = src.slice(sep + 2, rawLineEnd);
+            if (isValidRefDefDestinationRest(rest)) {
+              if (rest.trim().length > 0) return true;
+              // Multiline definition: verify next line has a non-empty destination
+              const nextStart = lineEnd < len ? lineEnd + 1 : len;
+              if (nextStart < len) {
+                let nextEnd = src.indexOf('\n', nextStart);
+                if (nextEnd === -1) nextEnd = len;
+                const nextLine = src.slice(nextStart, nextEnd).trim();
+                if (nextLine.length > 0 && isValidRefDefDestinationRest(nextLine)) return true;
+              }
+            }
+          }
+        }
       }
     }
-    idx = src.indexOf(']:', idx + 2);
+    pos = lineEnd < len ? lineEnd + 1 : len;
   }
   return false;
 }
@@ -1528,10 +1726,23 @@ function createFastBlockScanner(rawText, smartHeadings = true) {
             if (contentStart < bEnd && normalized.charCodeAt(contentStart) === 32) contentStart += 1;
             const innerLine = normalized.slice(contentStart, bEnd);
             if (!needsMarked && innerLine.length > 0) {
-              const trimInner = innerLine.trimStart();
-              const c0 = trimInner.charCodeAt(0);
-              if (c0 === 62 || c0 === 35 || c0 === 96 || c0 === 126 || c0 === 60 || parseListMarker(innerLine, innerLine.length - trimInner.length, innerLine.length)) {
+              let leadSpaces = 0;
+              while (leadSpaces < innerLine.length && innerLine.charCodeAt(leadSpaces) === 32) {
+                leadSpaces += 1;
+              }
+              if (leadSpaces >= 4 || (leadSpaces < innerLine.length && innerLine.charCodeAt(leadSpaces) === 9)) {
                 needsMarked = true;
+              } else if (leadSpaces < innerLine.length) {
+                const c0 = innerLine.charCodeAt(leadSpaces);
+                if (
+                  c0 === 62 || c0 === 35 || c0 === 96 || c0 === 126 || c0 === 60 ||
+                  isThematicBreakLine(innerLine, leadSpaces, innerLine.length) ||
+                  getSetextHeadingDepth(innerLine, leadSpaces, innerLine.length) > 0 ||
+                  innerLine.includes('|') ||
+                  parseListMarker(innerLine, leadSpaces, innerLine.length)
+                ) {
+                  needsMarked = true;
+                }
               }
             }
             if (innerLine.trim().length === 0) needsMarked = true;
@@ -1731,19 +1942,23 @@ function createFastBlockScanner(rawText, smartHeadings = true) {
           (nextC >= 97 && nextC <= 122) ||
           nextC === 47 || nextC === 33 || nextC === 63
         ) {
-          const blockStart = lineStart;
-          const blockLine = currentLine;
-          let scanPos = lineEnd < len ? lineEnd + 1 : len;
-          let scanLines = 1;
-          while (scanPos < len) {
-            const nEnd = findLineEnd(scanPos);
-            if (normalized.slice(scanPos, nEnd).trim().length === 0) break;
-            scanPos = nEnd < len ? nEnd + 1 : len;
-            scanLines += 1;
+          const closeGt = normalized.indexOf('>', p + 1);
+          const isHtmlBlockOpen = nextC === 33 || nextC === 63 || (closeGt !== -1 && closeGt < lineEnd);
+          if (isHtmlBlockOpen) {
+            const blockStart = lineStart;
+            const blockLine = currentLine;
+            let scanPos = lineEnd < len ? lineEnd + 1 : len;
+            let scanLines = 1;
+            while (scanPos < len) {
+              const nEnd = findLineEnd(scanPos);
+              if (normalized.slice(scanPos, nEnd).trim().length === 0) break;
+              scanPos = nEnd < len ? nEnd + 1 : len;
+              scanLines += 1;
+            }
+            pos = scanPos;
+            currentLine += scanLines;
+            return renderBlockWithMarked(normalized.slice(blockStart, scanPos), blockLine, usedHeadingIds, false, headingCounters);
           }
-          pos = scanPos;
-          currentLine += scanLines;
-          return renderBlockWithMarked(normalized.slice(blockStart, scanPos), blockLine, usedHeadingIds, false, headingCounters);
         }
       }
 
@@ -1829,6 +2044,26 @@ function createFastBlockScanner(rawText, smartHeadings = true) {
             break;
           }
           if (isBlockStartLine(normalized, scanPos, nEnd)) break;
+          // Check if this line starts a GFM table (header line with '|' + valid delimiter row next)
+          if (nEnd < len) {
+            const candidateHeader = normalized.slice(np, nEnd);
+            if (candidateHeader.includes('|')) {
+              const delimStart = nEnd + 1;
+              const delimEnd = findLineEnd(delimStart);
+              let dp = delimStart;
+              let dSpaces = 0;
+              while (dp < delimEnd && normalized.charCodeAt(dp) === 32 && dSpaces < 4) {
+                dp += 1;
+                dSpaces += 1;
+              }
+              if (dSpaces < 4 && dp < delimEnd) {
+                const aligns = parseTableDelimiterRow(normalized.slice(dp, delimEnd));
+                if (aligns && splitTableRow(candidateHeader).length === aligns.length) {
+                  break;
+                }
+              }
+            }
+          }
         }
         if (paraLines === null) paraLines = [firstLine];
         paraLines.push(normalized.slice(np, nEnd));
