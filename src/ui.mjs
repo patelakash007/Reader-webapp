@@ -3,12 +3,16 @@ import { getDoc } from './utils.mjs';
 export function createUI(context) {
   const { els, state } = context;
   let announceTimer = null;
+  let cachedLiveAnnouncer = null;
+  const focusableState = new WeakMap();
 
   function updateStatusTarget(target, message, type) {
     if (!target) return;
     const baseClass = target === els.readerStatusMessage ? 'status-message reader-status-message' : 'status-message';
-    target.textContent = message || '';
-    target.className = message ? `${baseClass} show ${type}` : baseClass;
+    const nextText = message || '';
+    const nextClass = message ? `${baseClass} show ${type}` : baseClass;
+    if (target.textContent !== nextText) target.textContent = nextText;
+    if (target.className !== nextClass) target.className = nextClass;
   }
 
   function clearStatus() {
@@ -49,13 +53,17 @@ export function createUI(context) {
   function announceLive(msg) {
     const doc = getDoc(context);
     if (!doc || !doc.body) return;
-    let live = doc.getElementById('liveAnnouncer');
-    if (!live) {
-      live = doc.createElement('div');
-      live.id = 'liveAnnouncer';
-      live.className = 'sr-only';
-      live.setAttribute('aria-live', 'polite');
-      doc.body.appendChild(live);
+    let live = cachedLiveAnnouncer;
+    if (!live || (typeof doc.contains === 'function' && !doc.contains(live))) {
+      live = doc.getElementById('liveAnnouncer');
+      if (!live) {
+        live = doc.createElement('div');
+        live.id = 'liveAnnouncer';
+        live.className = 'sr-only';
+        live.setAttribute('aria-live', 'polite');
+        doc.body.appendChild(live);
+      }
+      cachedLiveAnnouncer = live;
     }
     if (announceTimer !== null) {
       clearTimeout(announceTimer);
@@ -70,33 +78,43 @@ export function createUI(context) {
 
   function setContainerFocusable(container, enabled) {
     if (!container) return;
+    const desired = Boolean(enabled);
+    if (
+      focusableState.get(container) === desired &&
+      (!('inert' in container) || container.inert === !desired)
+    ) {
+      return;
+    }
+    focusableState.set(container, desired);
     if ('inert' in container) {
-      container.inert = !enabled;
+      container.inert = !desired;
     }
     if (container === els.toolbar) {
-      if (enabled && typeof container.removeAttribute === 'function') {
+      if (desired && typeof container.removeAttribute === 'function') {
         container.removeAttribute('aria-hidden');
-      } else if (!enabled && typeof container.setAttribute === 'function') {
+      } else if (!desired && typeof container.setAttribute === 'function') {
         container.setAttribute('aria-hidden', 'true');
       }
     }
     if (typeof container.querySelectorAll !== 'function') return;
-    container.querySelectorAll('a[href], button, input, select, textarea, [tabindex]').forEach(element => {
-      if (enabled) {
+    const controls = container.querySelectorAll('a[href], button, input, select, textarea, [tabindex]');
+    for (let i = 0; i < controls.length; i += 1) {
+      const element = controls[i];
+      if (desired) {
         if (element.dataset.savedTabindex !== undefined) {
           const previous = element.dataset.savedTabindex;
           if (previous) element.setAttribute('tabindex', previous);
           else element.removeAttribute('tabindex');
           delete element.dataset.savedTabindex;
         }
-        return;
+        continue;
       }
 
       if (element.dataset.savedTabindex === undefined) {
         element.dataset.savedTabindex = element.hasAttribute('tabindex') ? element.getAttribute('tabindex') : '';
       }
       element.setAttribute('tabindex', '-1');
-    });
+    }
   }
 
   return {

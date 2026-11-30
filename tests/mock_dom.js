@@ -41,6 +41,10 @@ class MockNode {
     this._classSet = new Set(String(value || '').split(/\s+/).filter(Boolean));
   }
 
+  get children() {
+    return this.childNodes.filter(child => child.nodeType === 1);
+  }
+
   get parentElement() {
     if (this.nodeType === 1) return this;
     return this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null;

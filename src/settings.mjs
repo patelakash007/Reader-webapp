@@ -16,6 +16,10 @@ import { createPresetCarousel } from './preset-carousel.mjs';
 export function createSettings(context, { onResetToolbarTimer, isMobileSheetLayout, onSettingsSectionToggle } = {}) {
   const { els, state, runtime } = context;
   let initialized = false;
+  let currentFontFamily = null;
+  let currentThemeClass = null;
+  let cachedThemeColorMeta = undefined;
+  let cachedSizeButtons = null;
 
   function getPresets() {
     return state.currentMode === 'dark' ? darkPresets : lightPresets;
@@ -46,7 +50,8 @@ export function createSettings(context, { onResetToolbarTimer, isMobileSheetLayo
   function setFont(font) {
     const nextFont = VALID_FONTS.has(font) ? font : 'sans';
     const family = fontMap[nextFont];
-    if (!family) return;
+    if (!family || family === currentFontFamily) return;
+    currentFontFamily = family;
     const doc = getDoc(context);
     if (doc && doc.documentElement?.style) {
       doc.documentElement.style.setProperty('--body-font', family);
@@ -55,17 +60,27 @@ export function createSettings(context, { onResetToolbarTimer, isMobileSheetLayo
 
   function setTheme(theme) {
     const nextTheme = VALID_THEMES.has(theme) ? theme : 'claude';
+    const nextClass = `theme-${nextTheme}`;
     const doc = getDoc(context);
     if (doc && doc.body?.classList) {
-      Array.from(doc.body.classList)
-        .filter(className => className.startsWith('theme-'))
-        .forEach(className => doc.body.classList.remove(className));
-      doc.body.classList.add(`theme-${nextTheme}`);
+      if (currentThemeClass && currentThemeClass !== nextClass) {
+        doc.body.classList.remove(currentThemeClass);
+      } else if (!currentThemeClass) {
+        Array.from(doc.body.classList)
+          .filter(className => className.startsWith('theme-') && className !== nextClass)
+          .forEach(className => doc.body.classList.remove(className));
+      }
+      if (currentThemeClass !== nextClass) {
+        doc.body.classList.add(nextClass);
+        currentThemeClass = nextClass;
+      }
     }
-    if (doc && typeof doc.querySelector === 'function' && THEME_COLORS[nextTheme]) {
-      const themeColorMeta = doc.querySelector('meta[name="theme-color"]');
-      if (themeColorMeta && typeof themeColorMeta.setAttribute === 'function') {
-        themeColorMeta.setAttribute('content', THEME_COLORS[nextTheme]);
+    if (doc && THEME_COLORS[nextTheme]) {
+      if (cachedThemeColorMeta === undefined && typeof doc.querySelector === 'function') {
+        cachedThemeColorMeta = doc.querySelector('meta[name="theme-color"]') || null;
+      }
+      if (cachedThemeColorMeta && typeof cachedThemeColorMeta.setAttribute === 'function') {
+        cachedThemeColorMeta.setAttribute('content', THEME_COLORS[nextTheme]);
       }
     }
   }
@@ -104,13 +119,17 @@ export function createSettings(context, { onResetToolbarTimer, isMobileSheetLayo
     const nextSize = VALID_SIZES.has(size) ? size : 'medium';
     els.readerContent.classList.remove('fs-small', 'fs-medium', 'fs-large', 'fs-xl');
     els.readerContent.classList.add(`fs-${nextSize}`);
-    const doc = getDoc(context);
-    if (doc && typeof doc.querySelectorAll === 'function') {
-      doc.querySelectorAll('[data-size]').forEach(button => {
-        const active = button.getAttribute('data-size') === nextSize;
-        button.classList.toggle('active', active);
-        button.setAttribute('aria-pressed', active ? 'true' : 'false');
-      });
+    if (!cachedSizeButtons) {
+      const doc = getDoc(context);
+      cachedSizeButtons = (doc && typeof doc.querySelectorAll === 'function')
+        ? Array.from(doc.querySelectorAll('[data-size]'))
+        : [];
+    }
+    for (let i = 0; i < cachedSizeButtons.length; i += 1) {
+      const button = cachedSizeButtons[i];
+      const active = button.getAttribute('data-size') === nextSize;
+      button.classList.toggle('active', active);
+      button.setAttribute('aria-pressed', active ? 'true' : 'false');
     }
   }
 

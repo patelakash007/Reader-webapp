@@ -11,7 +11,13 @@ import {
   WORDS_PER_MIN
 } from './constants.mjs';
 import { clampNumber, getDoc, isListenSectionOpen } from './utils.mjs';
-import { chunkText, deduplicateAndSortVoices, resolveVoiceIndex, tokenizeReaderDOM } from './tts-core.mjs';
+import {
+  chunkText,
+  createLazyChunkIndexer,
+  deduplicateAndSortVoices,
+  resolveVoiceIndex,
+  tokenizeReaderDOM
+} from './tts-core.mjs';
 
 const ICON_PLAY = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><polygon points="6 4 20 12 6 20 6 4"/></svg>';
 const ICON_PAUSE = '<svg class="icon" aria-hidden="true" viewBox="0 0 24 24" fill="currentColor"><rect x="6" y="4" width="4" height="16" rx="1"/><rect x="14" y="4" width="4" height="16" rx="1"/></svg>';
@@ -20,6 +26,7 @@ export function createTTS(context, { ui }) {
   const { els, runtime } = context;
   const session = runtime.tts;
   let initialized = false;
+  let lazyIndexer = null;
 
   function clearPageHideTimer() {
     if (session.pageHideTimer) {
@@ -29,13 +36,60 @@ export function createTTS(context, { ui }) {
   }
 
   function clearHighlight() {
+    if (session.activeSpan) {
+      session.activeSpan.classList.remove('active');
+      session.activeSpan = null;
+    }
     if (session.currentWordIndex >= 0 && session.wordSpans[session.currentWordIndex]) {
       session.wordSpans[session.currentWordIndex].classList.remove('active');
     }
-    if (els.readerContent) {
-      els.readerContent.querySelectorAll('.tts-word.active').forEach(span => span.classList.remove('active'));
-    }
     session.currentWordIndex = -1;
+  }
+
+  function ensureWordSpan(wordIndex) {
+    let span = session.wordSpans[wordIndex];
+    if (span) return span;
+    if (!lazyIndexer) return null;
+    const meta = session.wordMeta[wordIndex];
+    if (!meta || typeof meta.chunkIdx !== 'number') return null;
+    const doc = getDoc(context);
+    lazyIndexer.tokenizeChunkIndex(meta.chunkIdx, doc || document);
+    session.fullSpokenText = lazyIndexer.text;
+    span = session.wordSpans[wordIndex];
+    return span || null;
+  }
+
+  function tokenizeElementChunk(element) {
+    if (!element || !lazyIndexer) return false;
+    const doc = getDoc(context);
+    const didWrap = lazyIndexer.tokenizeElement(element, doc || document);
+    session.fullSpokenText = lazyIndexer.text;
+    return didWrap;
+  }
+
+  function appendNextLazyChunkToSpeech() {
+    if (!lazyIndexer) return false;
+    while (lazyIndexer) {
+      if (!lazyIndexer.hasMore() && runtime.reader && typeof runtime.reader.flushRender === 'function') {
+        runtime.reader.flushRender();
+      }
+      if (!lazyIndexer.hasMore()) return false;
+      const next = lazyIndexer.indexNextChunk();
+      if (!next) return false;
+      session.fullSpokenText = lazyIndexer.text;
+      const raw = next.deltaText;
+      let trimStart = 0;
+      while (trimStart < raw.length && /\s/.test(raw[trimStart])) trimStart += 1;
+      if (trimStart >= raw.length) continue;
+      const newChunks = chunkText(raw.slice(trimStart), next.startOffset + trimStart);
+      if (newChunks.length) {
+        for (let i = 0; i < newChunks.length; i += 1) {
+          session.chunks.push(newChunks[i]);
+        }
+        return true;
+      }
+    }
+    return false;
   }
 
   function findWordIndexByChar(absIndex) {
@@ -76,13 +130,18 @@ export function createTTS(context, { ui }) {
     return best;
   }
 
-  function scrollSpanIntoView(span) {
-    if (!span) return;
-    const rect = typeof span.getBoundingClientRect === 'function' ? span.getBoundingClientRect() : null;
+  function shouldScrollSpan(span) {
+    if (!span || typeof span.getBoundingClientRect !== 'function') return true;
+    const rect = span.getBoundingClientRect();
+    if (!rect) return true;
     const viewportHeight = typeof window !== 'undefined'
       ? (window.innerHeight || (typeof document !== 'undefined' && document.documentElement?.clientHeight) || 800)
       : 800;
-    if (rect && rect.top >= 80 && rect.bottom <= (viewportHeight - 100)) return;
+    return !(rect.top >= 80 && rect.bottom <= (viewportHeight - 100));
+  }
+
+  function scrollSpanIntoView(span) {
+    if (!span) return;
     const rate = parseFloat(els.voiceRateInput ? els.voiceRateInput.value : '1.0') || 1.0;
     const reducedMotion = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
     const scrollBehavior = (rate > 1.5 || reducedMotion) ? 'auto' : 'smooth';
@@ -93,44 +152,74 @@ export function createTTS(context, { ui }) {
     }
   }
 
+  function activateWordIndex(index, prevIndex) {
+    const nextSpan = ensureWordSpan(index);
+    // Read geometry BEFORE writing classList to eliminate forced synchronous layout thrashing
+    const needsScroll = nextSpan ? shouldScrollSpan(nextSpan) : false;
+    if (prevIndex >= 0 && session.wordSpans[prevIndex]) {
+      session.wordSpans[prevIndex].classList.remove('active');
+    } else if (session.activeSpan && session.activeSpan !== nextSpan) {
+      session.activeSpan.classList.remove('active');
+    }
+    session.currentWordIndex = index;
+    session.activeSpan = nextSpan || null;
+    if (!nextSpan) return;
+    nextSpan.classList.add('active');
+    if (needsScroll) scrollSpanIntoView(nextSpan);
+  }
+
   function highlightAtIndex(absIndex) {
-    if (!session.wordMeta.length) return;
+    const meta = session.wordMeta;
+    const metaLen = meta.length;
+    if (!metaLen) return;
 
     // Fast-path short-circuits: check current word and next word
     const curr = session.currentWordIndex;
-    if (curr >= 0 && curr < session.wordMeta.length) {
-      const w = session.wordMeta[curr];
+    if (curr >= 0 && curr < metaLen) {
+      const w = meta[curr];
       if (absIndex >= w.start && absIndex < w.end) return;
-      if (curr + 1 < session.wordMeta.length) {
-        const next = session.wordMeta[curr + 1];
+      if (curr + 1 < metaLen) {
+        const next = meta[curr + 1];
         if (absIndex >= next.start && absIndex < next.end) {
-          if (session.wordSpans[curr]) session.wordSpans[curr].classList.remove('active');
-          session.currentWordIndex = curr + 1;
-          const nextSpan = session.wordSpans[curr + 1];
-          if (nextSpan) {
-            nextSpan.classList.add('active');
-            scrollSpanIntoView(nextSpan);
-          }
+          activateWordIndex(curr + 1, curr);
           return;
         }
       }
     }
 
     const index = findWordIndexByChar(absIndex);
-    if (index === -1 || index === session.currentWordIndex) return;
-    if (session.currentWordIndex >= 0 && session.wordSpans[session.currentWordIndex]) {
-      session.wordSpans[session.currentWordIndex].classList.remove('active');
-    }
-    session.currentWordIndex = index;
-    const span = session.wordSpans[index];
-    if (!span) return;
-    span.classList.add('active');
-    scrollSpanIntoView(span);
+    if (index === -1 || index === curr) return;
+    activateWordIndex(index, curr);
   }
 
-  function tokenize() {
+  function tokenize(targetWordIndex = 0) {
     clearHighlight();
     const doc = getDoc(context);
+    const indexer = createLazyChunkIndexer(els.readerContent);
+    if (indexer) {
+      lazyIndexer = indexer;
+      const desiredIdx = Math.max(0, targetWordIndex);
+      indexer.indexUpToWord(desiredIdx);
+      if (indexer.wordMeta.length <= desiredIdx && runtime.reader && typeof runtime.reader.flushRender === 'function') {
+        runtime.reader.flushRender();
+        indexer.indexUpToWord(desiredIdx);
+      }
+      session.wordSpans = indexer.wordSpans;
+      session.wordMeta = indexer.wordMeta;
+      session.chunkEntries = indexer.chunkEntries;
+      session.fullSpokenText = indexer.text;
+      if (indexer.wordMeta.length > 0) {
+        const clampedIdx = Math.min(desiredIdx, indexer.wordMeta.length - 1);
+        ensureWordSpan(clampedIdx);
+      }
+      return { spans: session.wordSpans, meta: session.wordMeta, text: session.fullSpokenText };
+    }
+
+    if (runtime.reader && typeof runtime.reader.flushRender === 'function') {
+      runtime.reader.flushRender();
+    }
+    lazyIndexer = null;
+    session.chunkEntries = [];
     const result = doc ? tokenizeReaderDOM(els.readerContent, doc) : tokenizeReaderDOM(els.readerContent);
     session.wordSpans = result.spans;
     session.wordMeta = result.meta;
@@ -142,6 +231,9 @@ export function createTTS(context, { ui }) {
     stopTTS();
     session.wordSpans = [];
     session.wordMeta = [];
+    session.chunkEntries = [];
+    session.activeSpan = null;
+    lazyIndexer = null;
     session.fullSpokenText = '';
     session.chunks = [];
     session.chunkIndex = 0;
@@ -161,12 +253,17 @@ export function createTTS(context, { ui }) {
     const doc = getDoc(context);
     els.voiceSelect.innerHTML = '';
     if (doc && typeof doc.createElement === 'function') {
-      session.voices.forEach((voice, index) => {
+      const target = typeof doc.createDocumentFragment === 'function'
+        ? doc.createDocumentFragment()
+        : els.voiceSelect;
+      for (let index = 0; index < session.voices.length; index += 1) {
+        const voice = session.voices[index];
         const option = doc.createElement('option');
         option.value = voice.voiceURI || String(index);
         option.textContent = `${voice.name} (${voice.lang})${voice.default ? ' — default' : ''}`;
-        els.voiceSelect.appendChild(option);
-      });
+        target.appendChild(option);
+      }
+      if (target !== els.voiceSelect) els.voiceSelect.appendChild(target);
     }
     const userLanguage = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
     const selectedIndex = resolveVoiceIndex(session.voices, previousSelection, userLanguage);
@@ -351,11 +448,13 @@ export function createTTS(context, { ui }) {
     utterance.onend = () => {
       if (generation !== session.speechGeneration || session.finishing) return;
       stopEstimateTimer();
-      if (session.state === STATE_PLAYING && session.chunkIndex < session.chunks.length - 1) {
-        session.chunkIndex += 1;
-        speakChunk(session.chunks[session.chunkIndex], generation);
-      } else if (session.state === STATE_PLAYING) {
-        stopTTS();
+      if (session.state === STATE_PLAYING) {
+        if (session.chunkIndex < session.chunks.length - 1 || appendNextLazyChunkToSpeech()) {
+          session.chunkIndex += 1;
+          speakChunk(session.chunks[session.chunkIndex], generation);
+        } else {
+          stopTTS();
+        }
       }
     };
     utterance.onerror = event => {
@@ -425,7 +524,16 @@ export function createTTS(context, { ui }) {
       return;
     }
     if (!els.readerContent) return;
-    if (!session.wordMeta.length) tokenize();
+    if (!session.wordMeta.length) {
+      tokenize(fromWordIndex);
+    } else if (lazyIndexer && fromWordIndex >= session.wordMeta.length) {
+      lazyIndexer.indexUpToWord(fromWordIndex);
+      if (lazyIndexer.wordMeta.length <= fromWordIndex && runtime.reader && typeof runtime.reader.flushRender === 'function') {
+        runtime.reader.flushRender();
+        lazyIndexer.indexUpToWord(fromWordIndex);
+      }
+      session.fullSpokenText = lazyIndexer.text;
+    }
     if (!session.fullSpokenText || !session.wordMeta.length) {
       ui.showStatus('No text content available to read.', 'info');
       return;
@@ -613,6 +721,7 @@ export function createTTS(context, { ui }) {
     startSpeech,
     stopTTS,
     tokenize,
+    tokenizeElementChunk,
     toggleTTS
   };
 }

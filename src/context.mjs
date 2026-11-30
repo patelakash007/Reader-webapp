@@ -26,13 +26,16 @@ export function createAppContext(els, doc = null) {
     runtime: {
       reader: {
         activeRenderId: 0,
-        lastActiveElement: null
+        lastActiveElement: null,
+        flushRender: null
       },
       tts: {
         voices: [],
         voicesSignature: '',
         wordMeta: [],
         wordSpans: [],
+        chunkEntries: [],
+        activeSpan: null,
         fullSpokenText: '',
         chunks: [],
         chunkIndex: 0,

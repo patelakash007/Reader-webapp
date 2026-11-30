@@ -1,7 +1,45 @@
-import { createMarkdownRenderer } from './markdown-parser.mjs';
+import { createChunkedMarkdownStream } from './markdown-parser.mjs';
 import { formatError } from './utils.mjs';
 
-const LOADER_CHAR_THRESHOLD = 50_000;
+const STREAM_THRESHOLD = 30_000;
+const CHUNK_WRAP_THRESHOLD = 10_000;
+const FIRST_CHUNK_CHARS = 6_000;
+const STREAM_CHUNK_CHARS = 18_000;
+const FRAME_BUDGET_MS = 10;
+
+function scheduleSoon(fn) {
+  if (typeof queueMicrotask === 'function') {
+    queueMicrotask(fn);
+  } else if (typeof setTimeout !== 'undefined') {
+    setTimeout(fn, 0);
+  } else {
+    fn();
+  }
+}
+
+function scheduleNextFrame(fn) {
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function') {
+    window.requestAnimationFrame(fn);
+  } else if (typeof setTimeout !== 'undefined') {
+    setTimeout(fn, 0);
+  } else {
+    fn();
+  }
+}
+
+function scheduleAfterPaint(fn) {
+  if (typeof window !== 'undefined' && typeof window.requestAnimationFrame === 'function' && typeof setTimeout !== 'undefined') {
+    window.requestAnimationFrame(() => setTimeout(fn, 0));
+  } else {
+    scheduleNextFrame(fn);
+  }
+}
+
+function nowMs() {
+  return (typeof performance !== 'undefined' && typeof performance.now === 'function')
+    ? performance.now()
+    : Date.now();
+}
 
 export function createReaderRenderer(context, { ui, tts }) {
   const { els, runtime } = context;
@@ -9,9 +47,11 @@ export function createReaderRenderer(context, { ui, tts }) {
   function renderTextAsync(text, onComplete, options = {}) {
     if (!els.readerContent) return;
     const renderId = ++runtime.reader.activeRenderId;
+    runtime.reader.flushRender = null;
     if (tts && typeof tts.invalidateTokenization === 'function') {
       tts.invalidateTokenization();
     }
+
     let loaderVisible = false;
     const showLoaderIfAllowed = () => {
       if (options.suppressLoader || loaderVisible) return;
@@ -23,79 +63,142 @@ export function createReaderRenderer(context, { ui, tts }) {
       loaderVisible = false;
       ui.hideLoader();
     };
-    if (typeof text === 'string' && text.length > LOADER_CHAR_THRESHOLD) {
-      showLoaderIfAllowed();
-    }
+
     els.readerContent.textContent = '';
-
-    const renderer = createMarkdownRenderer();
-    let tokens = [];
-    let index = 0;
-
-    const processChunk = () => {
-      if (renderId !== runtime.reader.activeRenderId) return;
-      try {
-        const deadline = (typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) + 12;
-        let charsCount = 0;
-        const startIndex = index;
-        while (
-          index < tokens.length &&
-          (index === startIndex ||
-            ((typeof performance !== 'undefined' && performance.now ? performance.now() : Date.now()) < deadline &&
-              charsCount < 30000))
-        ) {
-          if (renderId !== runtime.reader.activeRenderId) return;
-          const token = tokens[index];
-          charsCount += (token.raw ? token.raw.length : (token.text ? token.text.length : 0));
-          index += 1;
-        }
-
-        if (index > startIndex) {
-          const chunkTokens = tokens.slice(startIndex, index);
-          const html = renderer.renderTokens(chunkTokens, tokens.links);
-          if (html && renderId === runtime.reader.activeRenderId && els.readerContent) {
-            els.readerContent.insertAdjacentHTML('beforeend', html);
-          }
-        }
-        if (renderId !== runtime.reader.activeRenderId) return;
-
-        if (index < tokens.length) {
-          showLoaderIfAllowed();
-          if (typeof window !== 'undefined' && window.requestAnimationFrame) {
-            window.requestAnimationFrame(processChunk);
-          } else {
-            setTimeout(processChunk, 0);
-          }
-          return;
-        }
-        if (renderId !== runtime.reader.activeRenderId) return;
-        hideLoaderIfShown();
-        if (onComplete && renderId === runtime.reader.activeRenderId) onComplete();
-      } catch (err) {
-        if (renderId !== runtime.reader.activeRenderId) return;
-        hideLoaderIfShown();
-        ui.showStatus(`Could not render this text safely: ${formatError(err)}`, 'error');
-      }
-    };
+    const sourceText = typeof text === 'string' ? text : '';
 
     const startRender = () => {
       if (renderId !== runtime.reader.activeRenderId) return;
+      let stream;
       try {
-        tokens = renderer.tokenize(text);
+        stream = createChunkedMarkdownStream(sourceText, true);
       } catch (err) {
         if (renderId !== runtime.reader.activeRenderId) return;
         hideLoaderIfShown();
         ui.showStatus(`Could not render this text safely: ${formatError(err)}`, 'error');
         return;
       }
-      processChunk();
+
+      const flushRemaining = () => {
+        if (renderId !== runtime.reader.activeRenderId || stream.done) {
+          if (runtime.reader.flushRender === flushRemaining) {
+            runtime.reader.flushRender = null;
+          }
+          return;
+        }
+        try {
+          let batch = '';
+          while (!stream.done) {
+            const chunkHtml = stream.nextChunk(STREAM_CHUNK_CHARS);
+            if (chunkHtml) batch += `<div class="reader-chunk">${chunkHtml}</div>`;
+          }
+          if (batch && renderId === runtime.reader.activeRenderId && els.readerContent) {
+            els.readerContent.insertAdjacentHTML('beforeend', batch);
+          }
+        } catch (err) {
+          if (renderId === runtime.reader.activeRenderId) {
+            ui.showStatus(`Could not render this text safely: ${formatError(err)}`, 'error');
+          }
+        } finally {
+          if (runtime.reader.flushRender === flushRemaining) {
+            runtime.reader.flushRender = null;
+          }
+        }
+      };
+
+      const pumpRemaining = () => {
+        if (renderId !== runtime.reader.activeRenderId) return;
+        if (stream.done) {
+          if (runtime.reader.flushRender === flushRemaining) {
+            runtime.reader.flushRender = null;
+          }
+          return;
+        }
+        try {
+          const deadline = nowMs() + FRAME_BUDGET_MS;
+          let batch = '';
+          let chunksInFrame = 0;
+          while (!stream.done && (chunksInFrame === 0 || nowMs() < deadline)) {
+            const chunkHtml = stream.nextChunk(STREAM_CHUNK_CHARS);
+            if (chunkHtml) {
+              batch += `<div class="reader-chunk">${chunkHtml}</div>`;
+              chunksInFrame += 1;
+            }
+          }
+          if (renderId !== runtime.reader.activeRenderId) return;
+          if (batch && els.readerContent) {
+            els.readerContent.insertAdjacentHTML('beforeend', batch);
+          }
+          if (!stream.done) {
+            scheduleNextFrame(pumpRemaining);
+          } else if (runtime.reader.flushRender === flushRemaining) {
+            runtime.reader.flushRender = null;
+          }
+        } catch (err) {
+          if (renderId !== runtime.reader.activeRenderId) return;
+          if (runtime.reader.flushRender === flushRemaining) {
+            runtime.reader.flushRender = null;
+          }
+          ui.showStatus(`Could not render this text safely: ${formatError(err)}`, 'error');
+        }
+      };
+
+      try {
+        if (stream.isFallback) {
+          if (sourceText.length > STREAM_THRESHOLD) showLoaderIfAllowed();
+          const fullHtml = stream.nextChunk(sourceText.length);
+          if (renderId !== runtime.reader.activeRenderId) return;
+          if (fullHtml && els.readerContent) {
+            els.readerContent.insertAdjacentHTML('beforeend', fullHtml);
+          }
+          hideLoaderIfShown();
+          if (onComplete && renderId === runtime.reader.activeRenderId) onComplete();
+          return;
+        }
+
+        if (sourceText.length <= STREAM_THRESHOLD) {
+          let html = '';
+          if (sourceText.length > CHUNK_WRAP_THRESHOLD) {
+            const firstPart = stream.nextChunk(FIRST_CHUNK_CHARS);
+            if (firstPart) html += `<div class="reader-chunk">${firstPart}</div>`;
+            while (!stream.done) {
+              const part = stream.nextChunk(STREAM_CHUNK_CHARS);
+              if (part) html += `<div class="reader-chunk">${part}</div>`;
+            }
+          } else {
+            html = stream.nextChunk(sourceText.length + 1);
+          }
+          if (renderId !== runtime.reader.activeRenderId) return;
+          if (html && els.readerContent) {
+            els.readerContent.insertAdjacentHTML('beforeend', html);
+          }
+          hideLoaderIfShown();
+          if (onComplete && renderId === runtime.reader.activeRenderId) onComplete();
+          return;
+        }
+
+        const firstChunk = stream.nextChunk(FIRST_CHUNK_CHARS);
+        if (renderId !== runtime.reader.activeRenderId) return;
+        if (firstChunk && els.readerContent) {
+          els.readerContent.insertAdjacentHTML('beforeend', `<div class="reader-chunk">${firstChunk}</div>`);
+        }
+        hideLoaderIfShown();
+        if (!stream.done) {
+          runtime.reader.flushRender = flushRemaining;
+        }
+        if (onComplete && renderId === runtime.reader.activeRenderId) onComplete();
+        if (!stream.done && renderId === runtime.reader.activeRenderId) {
+          scheduleAfterPaint(pumpRemaining);
+        }
+      } catch (err) {
+        if (renderId !== runtime.reader.activeRenderId) return;
+        runtime.reader.flushRender = null;
+        hideLoaderIfShown();
+        ui.showStatus(`Could not render this text safely: ${formatError(err)}`, 'error');
+      }
     };
 
-    if (typeof setTimeout !== 'undefined') {
-      setTimeout(startRender, 0);
-    } else {
-      startRender();
-    }
+    scheduleSoon(startRender);
   }
 
   return { renderTextAsync };

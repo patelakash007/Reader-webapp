@@ -1,5 +1,5 @@
 import { enforceExtractedTextLimit } from './markdown-parser.mjs';
-import { cancelPendingRender, formatError, getDoc, getElementTarget, getScrollTop, isListenSectionOpen } from './utils.mjs';
+import { cancelPendingRender, formatError, getDoc, getElementTarget, getScrollTop, hasTextContent, isListenSectionOpen } from './utils.mjs';
 import { createReaderRenderer } from './reader-renderer.mjs';
 import { createReaderNavigation } from './reader-navigation.mjs';
 
@@ -126,14 +126,14 @@ export function createReader(context, { ui, tts, getSettings }) {
       }
     }
     toggleClearBtn();
-    if (els.progressBar) els.progressBar.style.width = '0%';
+    if (els.progressBar && els.progressBar.style) els.progressBar.style.transform = 'scaleX(0)';
     if (els.pasteArea && typeof els.pasteArea.focus === 'function') {
       try { els.pasteArea.focus(); } catch (err) {}
     }
   }
 
   function loadTextFlow(text) {
-    if (!text || !text.trim()) {
+    if (!hasTextContent(text)) {
       ui.showStatus('Please paste text first.', 'error');
       return;
     }
@@ -158,7 +158,7 @@ export function createReader(context, { ui, tts, getSettings }) {
 
   function toggleClearBtn() {
     if (!els.clearBtn || !els.pasteArea) return;
-    els.clearBtn.style.display = els.pasteArea.value.trim() ? 'inline-flex' : 'none';
+    els.clearBtn.style.display = hasTextContent(els.pasteArea.value) ? 'inline-flex' : 'none';
   }
 
   function clearText() {
@@ -185,8 +185,8 @@ export function createReader(context, { ui, tts, getSettings }) {
       const docHeight = doc && doc.documentElement ? doc.documentElement.scrollHeight : 0;
       const clientHeight = doc && doc.documentElement ? doc.documentElement.clientHeight : 0;
       const height = docHeight - clientHeight;
-      const scrolled = height > 0 ? (winScroll / height) * 100 : 0;
-      els.progressBar.style.width = `${scrolled}%`;
+      const ratio = height > 0 ? Math.min(1, Math.max(0, winScroll / height)) : 0;
+      els.progressBar.style.transform = `scaleX(${ratio})`;
     };
 
     if (typeof window !== 'undefined' && window.requestAnimationFrame) {
@@ -241,8 +241,15 @@ export function createReader(context, { ui, tts, getSettings }) {
         if (!target || target.closest('a, button')) return;
 
         let currentTarget = target;
+        let didTokenize = false;
         if (!session.wordMeta.length) {
           tts.tokenize();
+          didTokenize = true;
+        }
+        if (typeof tts.tokenizeElementChunk === 'function' && !currentTarget.closest('.tts-word')) {
+          if (tts.tokenizeElementChunk(currentTarget)) didTokenize = true;
+        }
+        if (didTokenize) {
           const currentDoc = getDoc(context);
           if (currentDoc && typeof currentDoc.elementFromPoint === 'function' && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
             const el = currentDoc.elementFromPoint(event.clientX, event.clientY);
@@ -255,6 +262,13 @@ export function createReader(context, { ui, tts, getSettings }) {
         const index = parseInt(wordElement.getAttribute('data-word-idx'), 10);
         if (!Number.isNaN(index) && index >= 0 && index < session.wordMeta.length) tts.startSpeech(index);
       });
+      els.readerContent.addEventListener('pointerover', event => {
+        const session = tts && typeof tts.getSession === 'function' ? tts.getSession() : null;
+        if (!session || !session.chunkEntries || !session.chunkEntries.length || !isClickToSpeakEnabled(session)) return;
+        if (typeof tts.tokenizeElementChunk !== 'function') return;
+        const target = getElementTarget(event.target);
+        if (target) tts.tokenizeElementChunk(target);
+      }, { passive: true });
     }
     if (els.pasteArea) {
       els.pasteArea.addEventListener('input', () => {
@@ -285,13 +299,13 @@ export function createReader(context, { ui, tts, getSettings }) {
       });
       doc.addEventListener('mousemove', event => {
         if (
-          els.readerView &&
-          els.readerView.classList.contains('active') &&
+          typeof event.clientY === 'number' &&
+          event.clientY <= 80 &&
           els.toolbar &&
           els.toolbar.classList.contains('hidden-bar') &&
-          !isMobileSheetLayout() &&
-          typeof event.clientY === 'number' &&
-          event.clientY <= 80
+          els.readerView &&
+          els.readerView.classList.contains('active') &&
+          !isMobileSheetLayout()
         ) {
           resetToolbarTimer();
         }

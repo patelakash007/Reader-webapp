@@ -4,6 +4,10 @@ import { clampIndex, escapeHtml, getElementTarget, isMobileDevice } from './util
 export function createPresetCarousel(context, { getPresets, applyPreset, setMode }) {
   const { els, state } = context;
   let carouselRafId = null;
+  let cachedDots = null;
+  let cachedCards = null;
+  let activeDotIndex = -1;
+  let activeCardIndex = -1;
 
   function setTrackPosition(index, animate) {
     if (!els.presetTrack) return;
@@ -14,6 +18,16 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
 
   function updateDots() {
     if (!els.presetDots) return;
+    if (cachedDots && cachedDots.length) {
+      if (activeDotIndex >= 0 && cachedDots[activeDotIndex] && activeDotIndex !== state.currentPresetIndex) {
+        cachedDots[activeDotIndex].classList.remove('active');
+      }
+      if (cachedDots[state.currentPresetIndex]) {
+        cachedDots[state.currentPresetIndex].classList.add('active');
+      }
+      activeDotIndex = state.currentPresetIndex;
+      return;
+    }
     els.presetDots.querySelectorAll('.preset-dot').forEach((dot, index) => {
       dot.classList.toggle('active', index === state.currentPresetIndex);
     });
@@ -23,7 +37,10 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
     if (!els.themeSettingsSummary) return;
     const preset = getPresets()[state.currentPresetIndex];
     const modeLabel = state.currentMode === 'dark' ? 'Dark' : 'Light';
-    els.themeSettingsSummary.textContent = `${preset ? preset.name : 'Preset'}, ${modeLabel}`;
+    const summaryText = `${preset ? preset.name : 'Preset'}, ${modeLabel}`;
+    if (els.themeSettingsSummary.textContent !== summaryText) {
+      els.themeSettingsSummary.textContent = summaryText;
+    }
   }
 
   function updatePresetA11y() {
@@ -34,9 +51,19 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
       'aria-label',
       `Reading preset carousel. Current preset: ${preset.name}. Use left and right arrow keys to change presets.`
     );
-    els.presetTrack.querySelectorAll('.preset-card').forEach((card, index) => {
-      card.setAttribute('aria-hidden', index === state.currentPresetIndex ? 'false' : 'true');
-    });
+    if (cachedCards && cachedCards.length) {
+      if (activeCardIndex >= 0 && cachedCards[activeCardIndex] && activeCardIndex !== state.currentPresetIndex) {
+        cachedCards[activeCardIndex].setAttribute('aria-hidden', 'true');
+      }
+      if (cachedCards[state.currentPresetIndex]) {
+        cachedCards[state.currentPresetIndex].setAttribute('aria-hidden', 'false');
+      }
+      activeCardIndex = state.currentPresetIndex;
+    } else {
+      els.presetTrack.querySelectorAll('.preset-card').forEach((card, index) => {
+        card.setAttribute('aria-hidden', index === state.currentPresetIndex ? 'false' : 'true');
+      });
+    }
     updateThemeSettingsSummary();
   }
 
@@ -50,11 +77,19 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
           <div class="preset-desc">${escapeHtml(preset.desc)}</div>
         </div>`
       ).join('');
+      cachedCards = typeof els.presetTrack.querySelectorAll === 'function'
+        ? Array.from(els.presetTrack.querySelectorAll('.preset-card'))
+        : null;
+      activeCardIndex = state.currentPresetIndex;
     }
     if (els.presetDots) {
       els.presetDots.innerHTML = list.map((preset, index) =>
         `<div class="preset-dot ${index === state.currentPresetIndex ? 'active' : ''}"></div>`
       ).join('');
+      cachedDots = typeof els.presetDots.querySelectorAll === 'function'
+        ? Array.from(els.presetDots.querySelectorAll('.preset-dot'))
+        : null;
+      activeDotIndex = state.currentPresetIndex;
     }
     setTrackPosition(state.currentPresetIndex, false);
     updatePresetA11y();

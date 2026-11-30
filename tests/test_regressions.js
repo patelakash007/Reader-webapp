@@ -1853,6 +1853,119 @@ function withSavedGlobals(keys, fn) {
   assert(minDrawerWidth <= 809, `Desktop .settings-drawer min width (${minDrawerWidth}px) must fit inside 961px viewport minus 152px toolbar padding (809px)`);
   console.log('✓ Table alignment, audio-bar-chip contrast, and 961px desktop grid fit verified.');
 
+  console.log('\n--- 60. Performance & Parity: Streaming Markdown chunks, O(1) duplicate heading IDs, nested lists, and triple emphasis ---');
+  const streamDoc = [
+    '# Title',
+    '',
+    'EXECUTIVE SUMMARY',
+    '',
+    'Paragraph with ***triple***, **bold *nested***, `code`, [link](https://example.com?a=1&b=2), and [bad](javascript:alert(1)).',
+    '',
+    '- root 1',
+    '  - nested 1a',
+    '    - deep 1a1',
+    '  - nested 1b',
+    '- [x] task done',
+    '- [ ] task open',
+    '',
+    '## Repeated',
+    '',
+    '## Repeated',
+    '',
+    '| L | C | R |',
+    '| :--- | :---: | ---: |',
+    '| a | b | c |',
+    '',
+    '```js',
+    'const x = 1 < 2;',
+    '```'
+  ].join('\n');
+  const fullParsed = parser.parseMarkdownToHtml(streamDoc, true);
+  const mdStream = parser.createChunkedMarkdownStream(streamDoc, true);
+  let streamedHtml = '';
+  while (!mdStream.done) {
+    streamedHtml += mdStream.nextChunk(40);
+  }
+  assert.strictEqual(streamedHtml, fullParsed, 'Chunked Markdown stream must match parseMarkdownToHtml byte-for-byte');
+  assert(fullParsed.includes('<em><strong>triple</strong></em>'), `Triple emphasis must match CommonMark nesting: ${fullParsed}`);
+  assert(fullParsed.includes('id="repeated"') && fullParsed.includes('id="repeated-1"'), 'Duplicate headings in fast path must disambiguate cleanly');
+
+  const dupStart = Date.now();
+  const dupHeadingsMd = Array.from({ length: 5000 }, () => '## Same Heading').join('\n\n');
+  const dupHeadingsHtml = parser.parseMarkdownToHtml(dupHeadingsMd, false);
+  const dupElapsed = Date.now() - dupStart;
+  assert(dupHeadingsHtml.includes('id="same-heading-4999"'), '5,000th duplicate heading must get counter -4999');
+  assert(dupElapsed < 500, `5,000 duplicate headings took ${dupElapsed}ms (must remain O(n), < 500ms)`);
+  console.log(`✓ Streaming Markdown parity, nested lists, and 5,000 duplicate heading IDs (${dupElapsed}ms) verified.`);
+
+  console.log('\n--- 61. Performance & Parity: Incremental lazy chunk TTS indexing and seamless chunk chaining ---');
+  await withSavedGlobals(['SpeechSynthesisUtterance'], async () => {
+    global.SpeechSynthesisUtterance = FakeUtterance;
+    const chunkDoc = new MockDocument();
+    const chunkContainer = chunkDoc.createElement('article');
+    const c0 = chunkDoc.createElement('div');
+    c0.classList.add('reader-chunk');
+    const p0 = chunkDoc.createElement('p');
+    p0.appendChild(chunkDoc.createTextNode('First chunk alpha beta.'));
+    c0.appendChild(p0);
+    const c1 = chunkDoc.createElement('div');
+    c1.classList.add('reader-chunk');
+    const p1 = chunkDoc.createElement('p');
+    p1.appendChild(chunkDoc.createTextNode('Second chunk gamma delta.'));
+    c1.appendChild(p1);
+    const c2 = chunkDoc.createElement('div');
+    c2.classList.add('reader-chunk');
+    const p2 = chunkDoc.createElement('p');
+    p2.appendChild(chunkDoc.createTextNode('Third chunk epsilon zeta.'));
+    c2.appendChild(p2);
+    chunkContainer.appendChild(c0);
+    chunkContainer.appendChild(c1);
+    chunkContainer.appendChild(c2);
+
+    const lazySpoken = [];
+    const lazySynth = {
+      speaking: false,
+      speak(utterance) {
+        this.speaking = true;
+        lazySpoken.push(utterance.text);
+        process.nextTick(() => {
+          if (utterance.onstart) utterance.onstart();
+          if (utterance.onboundary) utterance.onboundary({ name: 'word', charIndex: 0 });
+          process.nextTick(() => {
+            if (utterance.onend) utterance.onend();
+          });
+        });
+      },
+      cancel() { this.speaking = false; },
+      pause() {},
+      resume() {}
+    };
+    const lazyCtx = createAppContext({
+      readerContent: chunkContainer,
+      voiceRateInput: { value: '1.0' }
+    }, chunkDoc);
+    lazyCtx.runtime.tts.supported = true;
+    lazyCtx.runtime.tts.synth = lazySynth;
+    const lazyController = createTTS(lazyCtx, { ui: mockUI });
+
+    lazyController.startSpeech(0);
+    assert.strictEqual(c0.querySelectorAll('.tts-word').length, 4, 'Chunk 0 should wrap immediately on startSpeech(0)');
+    assert.strictEqual(c1.querySelectorAll('.tts-word').length, 0, 'Off-screen chunk 1 should stay unwrapped until needed');
+    assert.strictEqual(c2.querySelectorAll('.tts-word').length, 0, 'Off-screen chunk 2 should stay unwrapped until needed');
+
+    await new Promise(resolve => setTimeout(resolve, 80));
+    assert(lazySpoken.some(s => s.includes('First chunk')), 'Chunk 0 must be spoken');
+    assert(lazySpoken.some(s => s.includes('Second chunk')), 'Lazy indexer must seamlessly chain to chunk 1');
+    assert(lazySpoken.some(s => s.includes('Third chunk')), 'Lazy indexer must seamlessly chain to chunk 2');
+    assert.strictEqual(lazyCtx.runtime.tts.state, 'idle', 'TTS must return to idle after final lazy chunk finishes');
+    assert.strictEqual(
+      lazyCtx.runtime.tts.fullSpokenText,
+      'First chunk alpha beta.\n\nSecond chunk gamma delta.\n\nThird chunk epsilon zeta.',
+      'Lazy indexed spoken text must preserve exact inter-chunk block pauses'
+    );
+  });
+  console.log('✓ Incremental lazy chunk TTS indexing, wrapping, and seamless multi-chunk chaining verified.');
+
   console.log('\n====================================================');
   console.log('ALL REGRESSION TESTS PASSED SUCCESSFULLY');
   console.log('====================================================\n');

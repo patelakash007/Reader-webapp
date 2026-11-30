@@ -1,13 +1,35 @@
 export function escapeHtml(text) {
   if (typeof text !== 'string') return '';
-  const map = {
-    '&': '&amp;',
-    '<': '&lt;',
-    '>': '&gt;',
-    '"': '&quot;',
-    "'": '&#039;'
-  };
-  return text.replace(/[&<>"']/g, match => map[match]);
+  const len = text.length;
+  let result = '';
+  let lastIndex = 0;
+  for (let i = 0; i < len; i += 1) {
+    const code = text.charCodeAt(i);
+    let replacement;
+    if (code === 38) replacement = '&amp;';
+    else if (code === 60) replacement = '&lt;';
+    else if (code === 62) replacement = '&gt;';
+    else if (code === 34) replacement = '&quot;';
+    else if (code === 39) replacement = '&#039;';
+    else continue;
+    if (lastIndex !== i) result += text.slice(lastIndex, i);
+    result += replacement;
+    lastIndex = i + 1;
+  }
+  if (lastIndex === 0) return text;
+  if (lastIndex < len) result += text.slice(lastIndex);
+  return result;
+}
+
+export function hasTextContent(text) {
+  if (typeof text !== 'string') return false;
+  const len = text.length;
+  for (let i = 0; i < len; i += 1) {
+    const code = text.charCodeAt(i);
+    if (code > 32 && code !== 160) return true;
+    if (code !== 32 && code !== 10 && code !== 13 && code !== 9 && code !== 12 && code !== 11 && code !== 160) return true;
+  }
+  return false;
 }
 
 export function formatError(err) {
@@ -70,6 +92,7 @@ export function isListenSectionOpen(context) {
 
 export function cancelPendingRender(context, options = {}) {
   context.runtime.reader.activeRenderId += 1;
+  context.runtime.reader.flushRender = null;
   if (options.clearContent && context.els.readerContent) {
     context.els.readerContent.textContent = '';
   }
