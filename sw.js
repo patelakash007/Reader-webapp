@@ -1,7 +1,7 @@
 'use strict';
 
 // Bump CACHE_NAME whenever APP_SHELL files change so updates install into a fresh cache atomically.
-const CACHE_NAME = 'reader-webapp-shell-v18';
+const CACHE_NAME = 'reader-webapp-shell-v19';
 const CACHE_PREFIX = 'reader-webapp-';
 const APP_SHELL = [
   './',
@@ -89,23 +89,30 @@ async function cacheCanonicalNavigation(cache, request, response) {
 
 async function navigationResponse(request) {
   const canonicalNavigation = isCanonicalNavigation(request);
+  if (!canonicalNavigation) {
+    try {
+      const response = await fetch(request);
+      return response || Response.error();
+    } catch (err) {
+      return Response.error();
+    }
+  }
+
   const cache = await caches.open(CACHE_NAME);
+  const requestUrl = getRequestUrl(request);
+  const cachedShell = await cache.match(requestUrl) || await cache.match(INDEX_URL) || await cache.match(ROOT_URL);
+  if (cachedShell) return cachedShell;
 
   try {
-    const fetchOptions = canonicalNavigation ? { cache: 'no-cache' } : undefined;
-    const response = await fetch(request, fetchOptions);
+    const fetchRequest = new Request(requestUrl, { cache: 'no-cache', credentials: 'same-origin' });
+    const response = await fetch(fetchRequest);
     if (response && response.ok) {
       await cacheCanonicalNavigation(cache, request, response);
       return response;
     }
-
-    if (!canonicalNavigation) return response || Response.error();
-    const cachedShell = await cache.match(INDEX_URL) || await cache.match(ROOT_URL);
-    return cachedShell || response || Response.error();
+    return response || Response.error();
   } catch (err) {
-    if (!canonicalNavigation) return Response.error();
-    const cachedShell = await cache.match(INDEX_URL) || await cache.match(ROOT_URL);
-    return cachedShell || Response.error();
+    return Response.error();
   }
 }
 

@@ -516,7 +516,7 @@ function isPunctCode(code) {
 const OPENERS_BOTTOM = new Int32Array(12);
 const INLINE_RESULT = { html: '', plain: '' };
 // V8 SIMD-accelerated pre-scan for any Markdown inline syntax, HTML escaping, hard break, or bare autolink.
-const INLINE_ANY_SPECIAL_RE = /[`*_![\\<&"'>~]| {2}\n|:\/\/|www\./;
+const INLINE_ANY_SPECIAL_RE = /[`*_![\\<&"'>~]| {2}\n|:\/\/|www\.|\S@\S/i;
 const HAS_CLOSER_AST_RE = /\S\*/;
 const HAS_CLOSER_UND_RE = /\S_/;
 
@@ -616,9 +616,24 @@ function buildParenMatchMap(src, startFrom) {
     }
     if (c === 40) {
       stack.push(p);
+      while (p + 1 < len && isSpaceOrTab(src.charCodeAt(p + 1))) p += 1;
     } else if (c === 41 && stack.length > 0) {
-      map.set(stack.pop(), p);
+      const openPos = stack.pop();
+      map.set(openPos, { destEnd: p, closeParen: p, hasTitle: false });
     } else if (c === 32 || c === 9 || c === 10 || c === 13) {
+      const wsPos = p;
+      while (p + 1 < len && isWsChar(src.charCodeAt(p + 1))) p += 1;
+      if (stack.length > 0 && p + 1 < len) {
+        const nextChar = src.charCodeAt(p + 1);
+        if (nextChar === 41) {
+          const openPos = stack.pop();
+          map.set(openPos, { destEnd: wsPos, closeParen: p + 1, hasTitle: false });
+          p += 1;
+        } else if (nextChar === 34 || nextChar === 39 || nextChar === 40) {
+          const openPos = stack.pop();
+          map.set(openPos, { destEnd: wsPos, closeParen: -1, hasTitle: true });
+        }
+      }
       stack.length = 0;
     }
     p += 1;
@@ -626,25 +641,40 @@ function buildParenMatchMap(src, startFrom) {
   return map;
 }
 
-function findMatchingTildeClose(src, start, count) {
+function findMatchingTildeClose(src, start, count, failedTickCounts) {
   const len = src.length;
   let p = start;
   while (p < len) {
-    const idx = src.indexOf('~', p);
-    if (idx === -1) return -1;
-    let end = idx + 1;
-    while (end < len && src.charCodeAt(end) === 126) end += 1;
-    if (end - idx === count && idx > start && !isWsChar(src.charCodeAt(idx - 1))) {
-      // Skip escaped tilde (\~)
-      let bs = 0;
-      let b = idx - 1;
-      while (b >= start && src.charCodeAt(b) === 92) {
-        bs += 1;
-        b -= 1;
-      }
-      if ((bs & 1) === 0) return idx;
+    const c = src.charCodeAt(p);
+    if (c === 92 && p + 1 < len) {
+      p += 2;
+      continue;
     }
-    p = end;
+    if (c === 96) {
+      let te = p + 1;
+      while (te < len && src.charCodeAt(te) === 96) te += 1;
+      const tc = te - p;
+      if (!failedTickCounts || !failedTickCounts.has(tc)) {
+        const cl = findMatchingCodeSpanClose(src, te, tc);
+        if (cl !== -1) {
+          p = cl + tc;
+          continue;
+        }
+        if (failedTickCounts) failedTickCounts.add(tc);
+      }
+      p = te;
+      continue;
+    }
+    if (c === 126) {
+      let end = p + 1;
+      while (end < len && src.charCodeAt(end) === 126) end += 1;
+      if (end - p === count && p > start && !isWsChar(src.charCodeAt(p - 1))) {
+        return p;
+      }
+      p = end;
+      continue;
+    }
+    p += 1;
   }
   return -1;
 }
@@ -747,7 +777,8 @@ function parseInlineFast(src, extractPlain = false) {
     if (c < 128 && INLINE_TRIGGER[c] === 0) {
       if (
         (c === 58 && i + 2 < len && src.charCodeAt(i + 1) === 47 && src.charCodeAt(i + 2) === 47) ||
-        (c === 119 && i + 3 < len && src.charCodeAt(i + 1) === 119 && src.charCodeAt(i + 2) === 119 && src.charCodeAt(i + 3) === 46)
+        ((c === 119 || c === 87) && i + 3 < len && (src.charCodeAt(i + 1) | 32) === 119 && (src.charCodeAt(i + 2) | 32) === 119 && src.charCodeAt(i + 3) === 46) ||
+        (c === 64 && i > 0 && i + 1 < len && !isWsChar(src.charCodeAt(i - 1)) && !isWsChar(src.charCodeAt(i + 1)))
       ) {
         return parseInlineWithMarked(src, extractPlain);
       }
@@ -926,7 +957,7 @@ function parseInlineFast(src, extractPlain = false) {
           } else if (cj === 93) {
             bracketDepth -= 1;
             if (bracketDepth === 0) break;
-          } else if (cj < 128 && (INLINE_TRIGGER[cj] === 1 || cj === 58 || cj === 119)) {
+          } else if (cj < 128 && (INLINE_TRIGGER[cj] === 1 || cj === 58 || cj === 119 || cj === 87 || cj === 64)) {
             labelSimple = false;
           }
           j += 1;
@@ -960,10 +991,11 @@ function parseInlineFast(src, extractPlain = false) {
             else hasTitle = true;
           }
         } else if (parenMatchMap !== null) {
-          const matchedParen = parenMatchMap.get(j + 1);
-          if (matchedParen !== undefined) {
-            destEnd = matchedParen;
-            closeParen = matchedParen;
+          const matched = parenMatchMap.get(j + 1);
+          if (matched !== undefined) {
+            destEnd = matched.destEnd;
+            closeParen = matched.closeParen;
+            hasTitle = matched.hasTitle;
           }
         } else {
           let parenDepth = 0;
@@ -987,7 +1019,7 @@ function parseInlineFast(src, extractPlain = false) {
               while (k < len && isWsChar(src.charCodeAt(k))) k += 1;
               if (k < len && src.charCodeAt(k) === 41) {
                 closeParen = k;
-              } else {
+              } else if (k < len && (src.charCodeAt(k) === 34 || src.charCodeAt(k) === 39 || src.charCodeAt(k) === 40)) {
                 hasTitle = true;
               }
               break;
@@ -1056,7 +1088,8 @@ function parseInlineFast(src, extractPlain = false) {
         runEnd < len &&
         !isWsChar(src.charCodeAt(runEnd))
       ) {
-        const closeIdx = findMatchingTildeClose(src, runEnd, count);
+        if (!failedTickCounts) failedTickCounts = new Set();
+        const closeIdx = findMatchingTildeClose(src, runEnd, count, failedTickCounts);
         if (closeIdx !== -1 && closeIdx > runEnd) {
           flushText(i);
           const inner = src.slice(runEnd, closeIdx);
@@ -1152,7 +1185,7 @@ function parseInlineFast(src, extractPlain = false) {
             simple = false;
             break;
           }
-          if (cj < 128 && (INLINE_TRIGGER[cj] === 1 || cj === 58 || cj === 119)) {
+          if (cj < 128 && (INLINE_TRIGGER[cj] === 1 || cj === 58 || cj === 119 || cj === 87 || cj === 64)) {
             simple = false;
             break;
           }
@@ -1219,6 +1252,20 @@ function parseInlineFast(src, extractPlain = false) {
   const numDelims = dSegIdx.length;
   if (hasAnyCloser && numDelims >= 2) {
     OPENERS_BOTTOM.fill(-1);
+    const dPrev = new Int32Array(numDelims);
+    const dNext = new Int32Array(numDelims);
+    for (let k = 0; k < numDelims; k += 1) {
+      dPrev[k] = k - 1;
+      dNext[k] = k + 1 < numDelims ? k + 1 : -1;
+    }
+    const unlinkDelim = (idx) => {
+      const p = dPrev[idx];
+      const n = dNext[idx];
+      if (p !== -1) dNext[p] = n;
+      if (n !== -1) dPrev[n] = p;
+      dPrev[idx] = -1;
+      dNext[idx] = -1;
+    };
 
     for (let ci = 0; ci < numDelims; ci += 1) {
       const cFlags = dFlags[ci];
@@ -1232,7 +1279,7 @@ function parseInlineFast(src, extractPlain = false) {
 
       let matchedAny = false;
       while (dCount[ci] > 0) {
-        let oi = ci - 1;
+        let oi = dPrev[ci];
         let found = -1;
         while (oi > bottom) {
           if (dCount[oi] > 0 && (dFlags[oi] & 1) !== 0 && dChar[oi] === cChar) {
@@ -1246,13 +1293,16 @@ function parseInlineFast(src, extractPlain = false) {
               break;
             }
           }
-          oi -= 1;
+          oi = dPrev[oi];
         }
 
         if (found === -1) {
           if (!matchedAny) {
             OPENERS_BOTTOM[bucket] = ci - 1;
-            if (!cCanOpen) dFlags[ci] &= ~2;
+            if (!cCanOpen) {
+              dFlags[ci] &= ~2;
+              unlinkDelim(ci);
+            }
           }
           break;
         }
@@ -1269,8 +1319,21 @@ function parseInlineFast(src, extractPlain = false) {
           dCloseTags[ci] = `${dCloseTags[ci]}</em>`;
         }
 
-        for (let mid = found + 1; mid < ci; mid += 1) {
+        let mid = dNext[found];
+        while (mid !== -1 && mid < ci) {
+          const nextMid = dNext[mid];
           dFlags[mid] &= ~1;
+          dPrev[mid] = -1;
+          dNext[mid] = -1;
+          mid = nextMid;
+        }
+        dNext[found] = ci;
+        dPrev[ci] = found;
+
+        if (dCount[found] === 0) unlinkDelim(found);
+        if (dCount[ci] === 0) {
+          unlinkDelim(ci);
+          break;
         }
       }
     }
@@ -1450,7 +1513,11 @@ function parseListMarker(src, p, lineEnd) {
 function splitTableRow(line) {
   let s = line.trim();
   if (s.startsWith('|')) s = s.slice(1);
-  if (s.endsWith('|') && !s.endsWith('\\|')) s = s.slice(0, -1);
+  if (s.endsWith('|')) {
+    let bs = 0;
+    for (let b = s.length - 2; b >= 0 && s.charCodeAt(b) === 92; b -= 1) bs += 1;
+    if ((bs & 1) === 0) s = s.slice(0, -1);
+  }
   const cells = [];
   let start = 0;
   let hasEscapedPipe = false;
@@ -1774,6 +1841,7 @@ function createFastBlockScanner(rawText, smartHeadings = true) {
         const blockStart = lineStart;
         const blockLine = currentLine;
         const rootIndent = indent;
+        let lastContentIndent = listMarker.contentStart - lineStart;
         const items = [];
         let scanPos = lineStart;
         let scanLines = 0;
@@ -1819,8 +1887,9 @@ function createFastBlockScanner(rawText, smartHeadings = true) {
 
           const curMarker = parseListMarker(normalized, lp, lEnd);
           if (lIndent >= rootIndent + 2) {
-            if (curMarker && !isThematicBreakLine(normalized, lp, lEnd)) {
+            if (curMarker && lIndent < lastContentIndent + 4 && !isThematicBreakLine(normalized, lp, lEnd)) {
               hasNested = true;
+              lastContentIndent = curMarker.contentStart - scanPos;
               if (!complexList) {
                 items.push({
                   indent: lIndent,
@@ -1843,6 +1912,7 @@ function createFastBlockScanner(rawText, smartHeadings = true) {
 
           if (curMarker && curMarker.ordered === listMarker.ordered && curMarker.marker === listMarker.marker) {
             if (isThematicBreakLine(normalized, lp, lEnd)) break;
+            lastContentIndent = curMarker.contentStart - scanPos;
             if (!complexList) {
               items.push({
                 indent: lIndent,
@@ -2103,6 +2173,9 @@ function createFastBlockScanner(rawText, smartHeadings = true) {
     get offset() {
       return pos;
     },
+    get source() {
+      return normalized;
+    },
     nextChunkHtml(targetChars) {
       if (pos >= len) return '';
       const startPos = pos;
@@ -2194,7 +2267,7 @@ export function createMarkdownRenderer(smartHeadings = true) {
       if (html) {
         tokens.push({
           type: 'prerendered',
-          raw: str.slice(startOff, scanner.offset),
+          raw: scanner.source.slice(startOff, scanner.offset),
           html
         });
       }

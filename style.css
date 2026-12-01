@@ -285,6 +285,8 @@
     color: var(--text);
     word-wrap: break-word; overflow-wrap: break-word;
   }
+  .reader-content:focus { outline: none; }
+  .reader-content:focus-visible { outline: 2.5px solid var(--accent); outline-offset: 6px; border-radius: 8px; }
   .reader-chunk {
     content-visibility: auto;
     contain-intrinsic-block-size: auto 1800px;
@@ -417,6 +419,7 @@
     margin: -1px -2px;
     cursor: inherit;
   }
+  .reader-content.tts-interactive :is(p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th),
   .reader-content.tts-interactive .tts-word {
     cursor: pointer;
   }
@@ -617,10 +620,11 @@
     position: fixed; bottom: calc(28px + env(safe-area-inset-bottom, 0px)); left: 50%; transform: translate3d(-50%, 0, 0);
     background: var(--toolbar-bg); backdrop-filter: blur(8px); -webkit-backdrop-filter: blur(8px);
     border: 1px solid color-mix(in srgb, var(--accent) 28%, transparent); border-radius: 999px; padding: 10px 22px;
-    z-index: 3000; display: none; flex-direction: column; align-items: center; gap: 2px;
-    box-shadow: 0 8px 28px rgba(0,0,0,0.14); pointer-events: none; opacity: 0; transition: opacity 0.25s ease;
+    z-index: 3000; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    box-shadow: 0 8px 28px rgba(0,0,0,0.14); pointer-events: none;
+    opacity: 0; visibility: hidden; transition: opacity 0.25s ease, visibility 0s linear 0.25s;
   }
-  #gestureHint.show { display: flex; opacity: 1; }
+  #gestureHint.show { opacity: 1; visibility: visible; transition: opacity 0.25s ease, visibility 0s; }
   .gesture-hint-text { font-size: 13.5px; font-weight: 700; color: var(--text); text-align: center; }
   .gesture-hint-sub { font-size: 11.5px; font-weight: 400; color: var(--text2); text-align: center; }
 
@@ -1075,6 +1079,7 @@
       z-index: 1000;
       opacity: 0;
       pointer-events: none;
+      touch-action: none;
       transition: opacity 0.3s ease;
     }
     .sheet-backdrop.show {

@@ -122,4 +122,32 @@ if (!indexHtml.includes('rel="manifest"') && !indexHtml.includes("rel='manifest'
   process.exit(1);
 }
 
-console.log('PWA validation passed: required app shell files and manifest metadata are valid.');
+const modulePreloads = [...indexHtml.matchAll(/<link\b[^>]*\brel=["']modulepreload["'][^>]*\bhref=["']([^"']+)["'][^>]*>/gi)]
+  .map(match => match[1].replace(/^\.\//, ''));
+const modulePreloadSet = new Set(modulePreloads);
+const missingPreloads = moduleGraph.filter(relativePath => !modulePreloadSet.has(relativePath));
+if (missingPreloads.length > 0) {
+  console.error(`index.html is missing <link rel="modulepreload"> entries for: ${missingPreloads.join(', ')}`);
+  process.exit(1);
+}
+const stalePreloads = modulePreloads.filter(relativePath => !fs.existsSync(path.join(rootDir, relativePath)));
+if (stalePreloads.length > 0) {
+  console.error(`index.html has stale <link rel="modulepreload"> entries: ${stalePreloads.join(', ')}`);
+  process.exit(1);
+}
+
+const markdownParserSource = fs.readFileSync(path.join(rootDir, 'src/markdown-parser.mjs'), 'utf8');
+const reservedIdsBlock = markdownParserSource.match(/const\s+RESERVED_DOM_IDS\s*=\s*new\s+Set\(\[([\s\S]*?)\]\);/);
+if (!reservedIdsBlock) {
+  console.error('Could not locate RESERVED_DOM_IDS in src/markdown-parser.mjs.');
+  process.exit(1);
+}
+const reservedIds = new Set([...reservedIdsBlock[1].matchAll(/['"]([^'"]+)['"]/g)].map(match => match[1].toLowerCase()));
+const htmlIds = [...indexHtml.matchAll(/\bid=["']([^"']+)["']/gi)].map(match => match[1].toLowerCase());
+const missingReservedIds = htmlIds.filter(id => !reservedIds.has(id));
+if (missingReservedIds.length > 0) {
+  console.error(`src/markdown-parser.mjs RESERVED_DOM_IDS is missing index.html IDs: ${missingReservedIds.join(', ')}`);
+  process.exit(1);
+}
+
+console.log('PWA validation passed: required app shell files, modulepreload links, reserved DOM IDs, and manifest metadata are valid.');

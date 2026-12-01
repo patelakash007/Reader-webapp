@@ -31,6 +31,8 @@ class FakeRequest {
     this.url = String(url);
     this.method = options.method || 'GET';
     this.mode = options.mode || 'same-origin';
+    this.cache = options.cache;
+    this.credentials = options.credentials;
   }
 }
 
@@ -235,6 +237,39 @@ async function testVendorOfflineFallback() {
   assert.equal(response.body, 'cached-marked', 'offline vendor request should use cached content');
 }
 
+async function testCanonicalNavigationAtomicCacheFirstAndMissFill() {
+  resetRuntime();
+  const cache = new FakeCache();
+  cachesByName.set(CURRENT_CACHE_NAME, cache);
+  await cache.put(new FakeRequest('https://reader.example.test/index.html'), new FakeResponse('cached-v19-shell'));
+  queueFetch(new FakeResponse('newer-v20-shell'));
+
+  const hitRequest = new FakeRequest('https://reader.example.test/', { mode: 'navigate' });
+  const hitEvent = makeEvent({ request: hitRequest });
+  eventHandlers.get('fetch')(hitEvent);
+  const hitResponse = await hitEvent.responses[0];
+
+  assert.equal(hitResponse.body, 'cached-v19-shell', 'canonical navigation should return precached shell immediately');
+  assert.equal(fetchCalls.length, 0, 'precached canonical navigation must not fetch or mutate the active cache with newer HTML');
+  assert.equal((await cache.match(new FakeRequest('https://reader.example.test/index.html'))).body, 'cached-v19-shell');
+
+  resetRuntime();
+  const emptyCache = new FakeCache();
+  cachesByName.set(CURRENT_CACHE_NAME, emptyCache);
+  queueFetch(new FakeResponse('fetched-shell'));
+
+  const missRequest = new FakeRequest('https://reader.example.test/', { mode: 'navigate' });
+  const missEvent = makeEvent({ request: missRequest });
+  eventHandlers.get('fetch')(missEvent);
+  const missResponse = await missEvent.responses[0];
+
+  assert.equal(missResponse.body, 'fetched-shell', 'uncached canonical navigation should fetch from network');
+  assert.equal(fetchCalls.length, 1, 'canonical navigation cache miss should fetch once');
+  assert.equal(fetchCalls[0].request.cache, 'no-cache', 'canonical navigation cache miss should bypass HTTP cache');
+  assert.equal((await emptyCache.match(new FakeRequest('https://reader.example.test/'))).body, 'fetched-shell', 'cache miss should populate root URL');
+  assert.equal((await emptyCache.match(new FakeRequest('https://reader.example.test/index.html'))).body, 'fetched-shell', 'cache miss should mirror index.html');
+}
+
 async function testCanonicalNavigationFallsBackOnServerError() {
   resetRuntime();
   const cache = new FakeCache();
@@ -311,6 +346,7 @@ async function run() {
     ['vendor atomic cache-first', testVendorUsesCacheFirst],
     ['app shell atomic cache-first and cache-miss fill', testAppShellUsesCacheFirstAndCachesMisses],
     ['vendor offline fallback', testVendorOfflineFallback],
+    ['navigation atomic cache-first and cache-miss fill', testCanonicalNavigationAtomicCacheFirstAndMissFill],
     ['navigation fallback on HTTP error', testCanonicalNavigationFallsBackOnServerError],
     ['non-canonical navigation preserves HTTP error', testNonCanonicalNavigationKeepsServerError],
     ['non-canonical navigation does not mask offline errors', testNonCanonicalNavigationDoesNotUseAppShellWhenOffline],

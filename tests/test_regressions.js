@@ -2072,6 +2072,87 @@ function withSavedGlobals(keys, fn) {
   assert.strictEqual(realRefStream.isFallback, true, 'Real reference link definitions must still use full Marked fallback');
   console.log(`✓ Pathological inline O(n) guards (${quadElapsed}ms), GFM parity, and ref-link scoping verified.`);
 
+  console.log('\n--- 64. Markdown Edge Cases, Focus Management, Slider A11y & CSS Polish ---');
+  const balancedEmStart = Date.now();
+  const balancedEmHtml = parser.parseMarkdownToHtml('*a '.repeat(4000) + 'b* '.repeat(4000), false);
+  const balancedEmElapsed = Date.now() - balancedEmStart;
+  assert(balancedEmHtml.includes('<em>a b</em>'), 'Balanced nested emphasis must render inner emphasis');
+  assert(balancedEmElapsed < 500, `Balanced nested emphasis must run in O(n), took ${balancedEmElapsed}ms`);
+
+  const unclosedThenTitled = '[bad](unclosed ' + 'x'.repeat(64) + ' [Docs](https://example.com "Title") and [Pad]( https://example.com/pad )';
+  const unclosedThenTitledHtml = parser.parseMarkdownToHtml(unclosedThenTitled, false);
+  assert(unclosedThenTitledHtml.includes('href="https://example.com"'), `Titled link after unclosed paren must still render: ${unclosedThenTitledHtml}`);
+  assert(unclosedThenTitledHtml.includes('href="https://example.com/pad"'), `Padded link after unclosed paren must still render: ${unclosedThenTitledHtml}`);
+
+  const strikeCodeHtml = parser.parseMarkdownToHtml('~~foo `~~` bar~~ and ~a `~` b~', false);
+  assert.strictEqual(
+    strikeCodeHtml,
+    '<p><del>foo <code>~~</code> bar</del> and <del>a <code>~</code> b</del></p>\n',
+    `Strikethrough must skip inline code spans: ${strikeCodeHtml}`
+  );
+
+  const crlfRenderer = parser.createMarkdownRenderer(false);
+  const crlfTokens = crlfRenderer.tokenize('# First\r\n\r\nSecond paragraph\r\n\r\nThird');
+  assert.strictEqual(crlfTokens.length, 3, 'CRLF document should tokenize into 3 blocks');
+  assert.strictEqual(crlfTokens[1].raw.trim(), 'Second paragraph', `CRLF token raw slice must stay aligned: ${JSON.stringify(crlfTokens[1].raw)}`);
+  assert.strictEqual(crlfTokens[2].raw.trim(), 'Third', `Final CRLF token raw slice must stay aligned: ${JSON.stringify(crlfTokens[2].raw)}`);
+
+  const escapedBsTableHtml = parser.parseMarkdownToHtml('| A | B |\n| - | - |\n| 1 | 2\\\\|', false);
+  const tdCount = (escapedBsTableHtml.match(/<td\b/g) || []).length;
+  assert.strictEqual(tdCount, 2, `Table row ending with escaped backslash before trailing pipe must have 2 cells, got ${tdCount}: ${escapedBsTableHtml}`);
+
+  const overIndentedListHtml = parser.parseMarkdownToHtml('- parent\n      - code line', false);
+  assert(
+    !overIndentedListHtml.includes('<ul><li>code line') && (overIndentedListHtml.match(/<ul/g) || []).length === 1,
+    `6-space indented line under list item must not become nested list: ${overIndentedListHtml}`
+  );
+
+  const upperWwwHtml = parser.parseMarkdownToHtml('WWW.example.com', false);
+  const upperHttpHtml = parser.parseMarkdownToHtml('HTTP://example.org', false);
+  const emailAutolinkHtml = parser.parseMarkdownToHtml('Reach contact@example.com for help', false);
+  assert(upperWwwHtml.includes('href="http://WWW.example.com"') || upperWwwHtml.includes('href="http://www.example.com"'), `Uppercase WWW autolink should render: ${upperWwwHtml}`);
+  assert(upperHttpHtml.includes('href="HTTP://example.org"') || upperHttpHtml.includes('href="http://example.org"'), `Uppercase HTTP autolink should render: ${upperHttpHtml}`);
+  assert(emailAutolinkHtml.includes('href="mailto:contact@example.com"'), `GFM email autolink should render: ${emailAutolinkHtml}`);
+
+  // enterReader focus management & mobile margin slider aria-valuetext
+  let readerFocused = false;
+  const focusCtx = createAppContext({
+    inputView: { classList: makeClassList() },
+    readerView: { classList: makeClassList() },
+    readerContent: {
+      classList: makeClassList(),
+      style: {},
+      focus() { readerFocused = true; }
+    },
+    backBtn: { classList: makeClassList() },
+    toolbar: { classList: makeClassList(), contains: () => false },
+    sheetBackdrop: { classList: makeClassList() },
+    mobileFab: { classList: makeClassList(), setAttribute() {} }
+  });
+  const focusReader = createReader(focusCtx, { ui: mockUI, tts: mockTTS, getSettings: mockSettings });
+  focusReader.enterReader();
+  assert.strictEqual(readerFocused, true, 'enterReader must move focus to #readerContent');
+
+  const marginAttrs = {};
+  const marginValEl = { textContent: '' };
+  const marginCtx = createAppContext({
+    readerContent: { style: {} },
+    marginInput: { value: '80', setAttribute(k, v) { marginAttrs[k] = v; } },
+    marginVal: marginValEl
+  });
+  withSavedGlobals(['window'], () => {
+    global.window = { innerWidth: 390 };
+    const marginSettings = createSettings(marginCtx);
+    marginSettings.updateMarginStyle(80);
+  });
+  assert.strictEqual(marginValEl.textContent, '54px', '390px mobile margin should clamp to 54px');
+  assert.strictEqual(marginAttrs['aria-valuetext'], '54px', 'marginInput aria-valuetext must mirror clamped mobile padding');
+
+  assert(styleCss.includes('visibility: hidden;') && styleCss.includes('#gestureHint.show { opacity: 1; visibility: visible;'), '#gestureHint must use visibility instead of display:none so opacity transitions animate');
+  assert(styleCss.includes('touch-action: none;'), '.sheet-backdrop must declare touch-action: none for iOS scroll locking');
+  assert(styleCss.includes('.reader-content.tts-interactive :is(p, li, blockquote, h1, h2, h3, h4, h5, h6, td, th)'), 'Click-to-speak mode must show pointer cursor on text blocks before lazy word wrapping');
+  console.log('✓ Markdown edge cases, focus management, slider A11y, and CSS transitions verified.');
+
   console.log('\n====================================================');
   console.log('ALL REGRESSION TESTS PASSED SUCCESSFULLY');
   console.log('====================================================\n');

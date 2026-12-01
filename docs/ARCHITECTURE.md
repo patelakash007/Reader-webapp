@@ -72,7 +72,7 @@ All pasted input flows through `enforceExtractedTextLimit()` (enforcing `MAX_EXT
 - **Link allowlist (`normalizeSafeLinkHref`):** Decodes HTML entities, trims whitespace, rejects ASCII control characters (`<= 0x1F`, `0x7F`), rejects protocol-relative URLs (`//...`), and only permits `http:`, `https:`, `ftp:`, `mailto:`, single-slash root-relative paths (`/...`), and fragment anchors (`#...`). Unsafe links render as plain anchor text; non-fragment links receive `target="_blank" rel="noopener noreferrer"`.
 - **Image handling:** Markdown images render as `[Image: <escaped alt>]` so no external image requests occur.
 - **Tables & task lists:** Tables are wrapped in `<div class="table-wrap">` for horizontal scrolling, with explicit CSS rules for `th[align="center"]`, `td[align="center"]`, `th[align="right"]`, and `td[align="right"]` preserving GFM column alignment; GFM task list items render disabled checkboxes.
-- **Linear-time ReDoS & quadratic guards:** `parseInlineFast` uses CommonMark delimiter-stack opener bottoms plus lazy linear-time match/failure guards for unclosed `*`, `_`, `~`, `` ` ``, `<`, `[`, and `(` sequences. The `marked` fallback's `tokenizer.emStrong` hook builds `Int32Array` prefix-balance and suffix-closing-count tables (`buildEmStrongIndex`, queried via binary search in `findFirstEventAtOrAfter`) for masked sources `>= 64` characters, and clears the per-pass cache in a `finally` block on every `marked` invocation.
+- **Linear-time ReDoS & quadratic guards:** `parseInlineFast` uses a doubly-linked CommonMark delimiter list (`dPrev`/`dNext` `Int32Array`s) with opener bottoms plus lazy linear-time match/failure guards for unclosed/nested `*`, `_`, `~`, `` ` ``, `<`, `[`, and `(` sequences (skipping inline code spans during strikethrough scanning and preserving titled/padded links). The `marked` fallback's `tokenizer.emStrong` hook builds `Int32Array` prefix-balance and suffix-closing-count tables (`buildEmStrongIndex`, queried via binary search in `findFirstEventAtOrAfter`) for masked sources `>= 64` characters, and clears the per-pass cache in a `finally` block on every `marked` invocation.
 - **Heading IDs & Smart Headings:**
   - Single-line standalone all-caps paragraphs (4–55 chars) are promoted to `<h2>` unless excluded by false-positive guards (e.g., `NOTE`, `WARNING`, `CAUTION`, `PLEASE`, `DO NOT`, `NOTICE`, or short acronym joins like `CPU AND GPU`).
   - Headings receive Unicode-aware slugified IDs deduplicated in `O(1)` per document (`-1`, `-2`, … via per-slug counters) and checked against `RESERVED_DOM_IDS` so user content can never collide with app-shell element IDs.
@@ -114,10 +114,10 @@ The TTS subsystem is split into pure helpers (`src/tts-core.mjs`) and the statef
 
 ## Service Worker (`sw.js`)
 
-- **Atomic precaching (`install`):** Precaches all 24 `APP_SHELL` URLs into `CACHE_NAME` (`reader-webapp-shell-v18`) with `{ cache: 'reload' }` and calls `self.skipWaiting()`.
+- **Atomic precaching (`install`):** Precaches all 24 `APP_SHELL` URLs into `CACHE_NAME` (`reader-webapp-shell-v19`) with `{ cache: 'reload' }` and calls `self.skipWaiting()`.
 - **Cache cleanup (`activate`):** Deletes stale caches matching `reader-webapp-*` and calls `self.clients.claim()`.
 - **Fetch strategies:**
-  - **Canonical navigations (`./`, `./index.html`):** Network-first (`cache: 'no-cache'`), mirroring successful responses under both `ROOT_URL` and `INDEX_URL`, falling back to the cached app shell when offline or when a non-OK response occurs.
+  - **Canonical navigations (`./`, `./index.html`):** Atomic cache-first from `CACHE_NAME` (keeping HTML synchronized with cached CSS/JS modules across updates without mutating the active cache in place), fetching with `{ cache: 'no-cache', credentials: 'same-origin' }` and mirroring under both `ROOT_URL` and `INDEX_URL` only on cache misses.
   - **Canonical app-shell assets:** Atomic cache-first (`cacheFirstAppShell`) — serves precached assets immediately from `CACHE_NAME` without mutating the active cache in place (preventing cross-module ES version skew), fetching with `cache: 'no-cache'` and populating the cache only on cache misses.
   - **Everything else:** Passes through to the network untouched.
 

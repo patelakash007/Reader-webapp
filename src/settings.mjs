@@ -207,7 +207,11 @@ export function createSettings(context, { onResetToolbarTimer, isMobileSheetLayo
         : 48;
       padding = Math.min(padding, mobileMax);
     }
-    if (els.marginVal) els.marginVal.textContent = `${Math.round(padding)}px`;
+    const roundedPadding = Math.round(padding);
+    if (els.marginVal) els.marginVal.textContent = `${roundedPadding}px`;
+    if (els.marginInput && typeof els.marginInput.setAttribute === 'function') {
+      els.marginInput.setAttribute('aria-valuetext', `${roundedPadding}px`);
+    }
     if (els.readerContent.style) {
       els.readerContent.style.paddingLeft = `${padding}px`;
       els.readerContent.style.paddingRight = `${padding}px`;
@@ -225,8 +229,8 @@ export function createSettings(context, { onResetToolbarTimer, isMobileSheetLayo
         button.addEventListener('click', () => setSize(button.getAttribute('data-size')));
       });
     }
-    if (els.arrowLeft) els.arrowLeft.addEventListener('click', prevPreset);
-    if (els.arrowRight) els.arrowRight.addEventListener('click', nextPreset);
+    if (els.arrowLeft) els.arrowLeft.addEventListener('click', () => prevPreset());
+    if (els.arrowRight) els.arrowRight.addEventListener('click', () => nextPreset());
     if (els.settingsSectionToggles) {
       els.settingsSectionToggles.forEach(toggle => {
         toggle.addEventListener('click', () => toggleSettingsSection(toggle.closest('[data-settings-section]')));

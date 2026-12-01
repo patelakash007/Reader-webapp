@@ -80,6 +80,13 @@ export function createReader(context, { ui, tts, getSettings }) {
     if (typeof window !== 'undefined' && typeof window.scrollTo === 'function') {
       window.scrollTo(0, 0);
     }
+    if (els.readerContent && typeof els.readerContent.focus === 'function') {
+      try {
+        els.readerContent.focus({ preventScroll: true });
+      } catch (err) {
+        try { els.readerContent.focus(); } catch (focusErr) {}
+      }
+    }
   }
 
   function goBack() {
