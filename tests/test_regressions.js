@@ -2109,9 +2109,11 @@ function withSavedGlobals(keys, fn) {
 
   const upperWwwHtml = parser.parseMarkdownToHtml('WWW.example.com', false);
   const upperHttpHtml = parser.parseMarkdownToHtml('HTTP://example.org', false);
+  const midSentenceUpperHtml = parser.parseMarkdownToHtml('Visit WWW.example.com or HTTP://example.org today', false);
   const emailAutolinkHtml = parser.parseMarkdownToHtml('Reach contact@example.com for help', false);
   assert(upperWwwHtml.includes('href="http://WWW.example.com"') || upperWwwHtml.includes('href="http://www.example.com"'), `Uppercase WWW autolink should render: ${upperWwwHtml}`);
   assert(upperHttpHtml.includes('href="HTTP://example.org"') || upperHttpHtml.includes('href="http://example.org"'), `Uppercase HTTP autolink should render: ${upperHttpHtml}`);
+  assert(midSentenceUpperHtml.includes('href="http://WWW.example.com"') && midSentenceUpperHtml.includes('href="HTTP://example.org"'), `Mid-sentence uppercase autolinks should render: ${midSentenceUpperHtml}`);
   assert(emailAutolinkHtml.includes('href="mailto:contact@example.com"'), `GFM email autolink should render: ${emailAutolinkHtml}`);
 
   // enterReader focus management & mobile margin slider aria-valuetext

@@ -410,6 +410,58 @@ function createMarkedInstance() {
           }
         }
         return false;
+      },
+      url(src) {
+        const cap = this.rules.inline.url.exec(src);
+        if (!cap) return;
+        let text;
+        let href;
+        if (cap[2] === '@') {
+          text = cap[0];
+          href = `mailto:${text}`;
+        } else {
+          let prevCapZero;
+          do {
+            prevCapZero = cap[0];
+            cap[0] = this.rules.inline._backpedal.exec(cap[0])?.[0] ?? '';
+          } while (prevCapZero !== cap[0]);
+          text = cap[0];
+          if (cap[1] && cap[1].toLowerCase() === 'www.') {
+            href = `http://${cap[0]}`;
+          } else {
+            href = cap[0];
+          }
+        }
+        return {
+          type: 'link',
+          raw: cap[0],
+          text,
+          href,
+          tokens: [
+            {
+              type: 'text',
+              raw: text,
+              text
+            }
+          ]
+        };
+      },
+      inlineText(src) {
+        const cap = this.rules.inline.text.exec(src);
+        if (!cap) return;
+        let raw = cap[0];
+        if (!this.lexer.state.inLink && raw.length > 4) {
+          const upperUrlMatch = /(?:https?:\/\/|ftp:\/\/|www\.)/i.exec(raw.slice(1));
+          if (upperUrlMatch) {
+            raw = raw.slice(0, upperUrlMatch.index + 1);
+          }
+        }
+        return {
+          type: 'text',
+          raw,
+          text: raw,
+          escaped: this.lexer.state.inRawBlock
+        };
       }
     },
     renderer: {
@@ -684,7 +736,7 @@ function findMatchingTildeClose(src, start, count, failedTickCounts) {
 // 2) Single-pass direct string builder handles code spans, links, images, and non-nested emphasis.
 // 3) Compact offset-based CommonMark delimiter stack handles nested/unclosed emphasis in O(n) with
 //    zero slicing for unmatched delimiters.
-function parseInlineFast(src, extractPlain = false) {
+function parseInlineFast(src, extractPlain = false, inLink = false) {
   const len = src.length;
   if (len === 0) {
     if (extractPlain) {
@@ -776,9 +828,11 @@ function parseInlineFast(src, extractPlain = false) {
 
     if (c < 128 && INLINE_TRIGGER[c] === 0) {
       if (
-        (c === 58 && i + 2 < len && src.charCodeAt(i + 1) === 47 && src.charCodeAt(i + 2) === 47) ||
-        ((c === 119 || c === 87) && i + 3 < len && (src.charCodeAt(i + 1) | 32) === 119 && (src.charCodeAt(i + 2) | 32) === 119 && src.charCodeAt(i + 3) === 46) ||
-        (c === 64 && i > 0 && i + 1 < len && !isWsChar(src.charCodeAt(i - 1)) && !isWsChar(src.charCodeAt(i + 1)))
+        !inLink && (
+          (c === 58 && i + 2 < len && src.charCodeAt(i + 1) === 47 && src.charCodeAt(i + 2) === 47) ||
+          ((c === 119 || c === 87) && i + 3 < len && (src.charCodeAt(i + 1) | 32) === 119 && (src.charCodeAt(i + 2) | 32) === 119 && src.charCodeAt(i + 3) === 46) ||
+          (c === 64 && i > 0 && i + 1 < len && !isWsChar(src.charCodeAt(i - 1)) && !isWsChar(src.charCodeAt(i + 1)))
+        )
       ) {
         return parseInlineWithMarked(src, extractPlain);
       }
@@ -867,7 +921,7 @@ function parseInlineFast(src, extractPlain = false) {
           noCloseAngle = true;
         } else {
           const inner = src.slice(i + 1, closeAngle);
-          if (!inner.includes(' ') && !inner.includes('\n') && isAllowedProtocol(inner) && inner.includes(':')) {
+          if (!inLink && !inner.includes(' ') && !inner.includes('\n') && isAllowedProtocol(inner) && inner.includes(':')) {
             flushText(i);
             const safeHref = normalizeSafeLinkHref(inner);
             if (safeHref) {
@@ -1052,13 +1106,13 @@ function parseInlineFast(src, extractPlain = false) {
             } else if (extractPlain) {
               const savedHtml = INLINE_RESULT.html;
               const savedPlain = INLINE_RESULT.plain;
-              const innerRes = parseInlineFast(label, true);
+              const innerRes = parseInlineFast(label, true, true);
               innerHtml = innerRes.html;
               innerPlain = innerRes.plain;
               INLINE_RESULT.html = savedHtml;
               INLINE_RESULT.plain = savedPlain;
             } else {
-              innerHtml = parseInlineFast(label, false);
+              innerHtml = parseInlineFast(label, false, true);
             }
             if (!safeHref) {
               pushLiteral(innerHtml);
@@ -1096,13 +1150,13 @@ function parseInlineFast(src, extractPlain = false) {
           if (extractPlain) {
             const savedHtml = INLINE_RESULT.html;
             const savedPlain = INLINE_RESULT.plain;
-            const innerRes = parseInlineFast(inner, true);
+            const innerRes = parseInlineFast(inner, true, inLink);
             pushLiteral(`<del>${innerRes.html}</del>`);
             pushPlain(innerRes.plain);
             INLINE_RESULT.html = savedHtml;
             INLINE_RESULT.plain = savedPlain;
           } else {
-            pushLiteral(`<del>${parseInlineFast(inner, false)}</del>`);
+            pushLiteral(`<del>${parseInlineFast(inner, false, inLink)}</del>`);
           }
           i = closeIdx + count;
           textStart = i;

@@ -1,7 +1,7 @@
 'use strict';
 
 // Bump CACHE_NAME whenever APP_SHELL files change so updates install into a fresh cache atomically.
-const CACHE_NAME = 'reader-webapp-shell-v19';
+const CACHE_NAME = 'reader-webapp-shell-v20';
 const CACHE_PREFIX = 'reader-webapp-';
 const APP_SHELL = [
   './',

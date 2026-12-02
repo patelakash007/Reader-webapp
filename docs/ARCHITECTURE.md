@@ -114,7 +114,7 @@ The TTS subsystem is split into pure helpers (`src/tts-core.mjs`) and the statef
 
 ## Service Worker (`sw.js`)
 
-- **Atomic precaching (`install`):** Precaches all 24 `APP_SHELL` URLs into `CACHE_NAME` (`reader-webapp-shell-v19`) with `{ cache: 'reload' }` and calls `self.skipWaiting()`.
+- **Atomic precaching (`install`):** Precaches all 24 `APP_SHELL` URLs into `CACHE_NAME` (`reader-webapp-shell-v20`) with `{ cache: 'reload' }` and calls `self.skipWaiting()`.
 - **Cache cleanup (`activate`):** Deletes stale caches matching `reader-webapp-*` and calls `self.clients.claim()`.
 - **Fetch strategies:**
   - **Canonical navigations (`./`, `./index.html`):** Atomic cache-first from `CACHE_NAME` (keeping HTML synchronized with cached CSS/JS modules across updates without mutating the active cache in place), fetching with `{ cache: 'no-cache', credentials: 'same-origin' }` and mirroring under both `ROOT_URL` and `INDEX_URL` only on cache misses.
