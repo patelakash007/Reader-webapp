@@ -2,7 +2,7 @@ package io.reader.sw
 
 object ServiceWorkerConfig {
     const val CACHE_PREFIX: String = "reader-webapp-"
-    const val CACHE_NAME: String = "reader-webapp-shell-v21"
+    const val CACHE_NAME: String = "reader-webapp-shell-v22"
 
     val APP_SHELL: List<String> = listOf(
         "./",

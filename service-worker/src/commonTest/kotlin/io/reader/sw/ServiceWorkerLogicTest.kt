@@ -101,16 +101,34 @@ class ServiceWorkerLogicTest {
             return fetchQueue.removeFirstOrNull() ?: Result.failure(RuntimeException("No fetch response queued"))
         }
 
-        override fun openCache(name: String, onDone: (SwCacheHandle) -> Unit) {
+        var failOpenCache: Throwable? = null
+        var failCacheKeys: Throwable? = null
+        var failDeleteCacheKey: String? = null
+        var failClaimClients: Throwable? = null
+        val warnings = ArrayList<String>()
+
+        override fun openCache(name: String, onDone: (SwCacheHandle) -> Unit, onError: (Throwable) -> Unit) {
+            failOpenCache?.let {
+                onError(it)
+                return
+            }
             val cache = caches.getOrPut(name) { FakeCache { req -> doFetch(req, req.cache, req.credentials) } }
             onDone(cache)
         }
 
-        override fun cacheKeys(onDone: (List<String>) -> Unit) {
+        override fun cacheKeys(onDone: (List<String>) -> Unit, onError: (Throwable) -> Unit) {
+            failCacheKeys?.let {
+                onError(it)
+                return
+            }
             onDone(caches.keys.toList())
         }
 
-        override fun deleteCache(name: String, onDone: (Boolean) -> Unit) {
+        override fun deleteCache(name: String, onDone: (Boolean) -> Unit, onError: (Throwable) -> Unit) {
+            if (failDeleteCacheKey == name) {
+                onError(RuntimeException("delete failed"))
+                return
+            }
             onDone(caches.remove(name) != null)
         }
 
@@ -130,17 +148,23 @@ class ServiceWorkerLogicTest {
 
         override fun errorResponse(): SwResponseHandle = FakeResponse("", ok = false, status = 0)
 
-        override fun skipWaiting(onDone: () -> Unit) {
+        override fun skipWaiting(onDone: () -> Unit, onError: (Throwable) -> Unit) {
             skipWaitingCalls += 1
             onDone()
         }
 
-        override fun claimClients(onDone: () -> Unit) {
+        override fun claimClients(onDone: () -> Unit, onError: (Throwable) -> Unit) {
             claimClientsCalls += 1
+            failClaimClients?.let {
+                onError(it)
+                return
+            }
             onDone()
         }
 
-        override fun warn(message: String, error: Throwable?) = Unit
+        override fun warn(message: String, error: Throwable?) {
+            warnings.add(message)
+        }
     }
 
     @Test
@@ -284,5 +308,42 @@ class ServiceWorkerLogicTest {
             logic.classifyFetch(SwRequestInfo("https://patelakash007.github.io/other-repo/", mode = "navigate"))
         )
         assertNotNull(ServiceWorkerConfig.APP_SHELL.find { it == "./reader-webapp.js" })
+    }
+
+    @Test
+    fun cacheStorageFailuresRecoverCleanlyWithoutHanging() {
+        // 1. openCache failure during install propagates cleanly to onError
+        val installEnv = FakeSwEnv().apply { failOpenCache = RuntimeException("quota exceeded") }
+        var installErr: Throwable? = null
+        ServiceWorkerLogic(installEnv).handleInstall(onDone = {}, onError = { installErr = it })
+        assertNotNull(installErr)
+
+        // 2. cacheKeys / deleteCache / claimClients failures during activate still complete onDone
+        val activateEnv = FakeSwEnv().apply {
+            caches["reader-webapp-shell-v19"] = FakeCache { Result.failure(RuntimeException()) }
+            caches["reader-webapp-shell-v20"] = FakeCache { Result.failure(RuntimeException()) }
+            failDeleteCacheKey = "reader-webapp-shell-v19"
+            failClaimClients = RuntimeException("claim failed")
+        }
+        var activated = false
+        ServiceWorkerLogic(activateEnv).handleActivate { activated = true }
+        assertTrue(activated)
+        assertFalse("reader-webapp-shell-v20" in activateEnv.caches)
+        assertTrue(activateEnv.warnings.size >= 2)
+
+        // 3. openCache failure during canonical navigation & app-shell fetch falls back to network
+        val fetchEnv = FakeSwEnv().apply {
+            failOpenCache = RuntimeException("storage unavailable")
+            queueOk("network-nav")
+            queueOk("network-css")
+        }
+        val fetchLogic = ServiceWorkerLogic(fetchEnv)
+        var navResp: SwResponseHandle? = null
+        fetchLogic.handleNavigation(SwRequestInfo("https://reader.example.test/", mode = "navigate")) { navResp = it }
+        assertEquals("network-nav", (navResp as FakeResponse).body)
+
+        var cssResp: SwResponseHandle? = null
+        fetchLogic.handleAppShell(SwRequestInfo("https://reader.example.test/style.css")) { cssResp = it }
+        assertEquals("network-css", (cssResp as FakeResponse).body)
     }
 }

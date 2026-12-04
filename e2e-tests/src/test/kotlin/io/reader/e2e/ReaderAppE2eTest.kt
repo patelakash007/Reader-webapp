@@ -311,7 +311,7 @@ class ReaderAppE2eTest {
             )
             assertEquals("54px", page.locator("#marginVal").innerText().trim())
 
-            // Resize to desktop strips mobile overlay state and uncamps margin to 80px
+            // Resize to desktop strips mobile overlay state and unclamps margin to 80px
             page.setViewportSize(1365, 900)
             page.waitForFunction("() => !document.getElementById('toolbar').classList.contains('expanded')")
             assertFalse(page.evaluate("() => document.body.classList.contains('mobile-sheet-active')") as Boolean)
@@ -323,16 +323,40 @@ class ReaderAppE2eTest {
     }
 
     @Test
-    fun `F11 offline Service Worker reload works at both root and GitHub Pages subpath mounts`() {
+    fun `F11 offline Service Worker reload, cache-miss refill, and non-canonical 404 work at root and subpath`() {
         for (mount in listOf(LocalPwaServer.Mount.ROOT, LocalPwaServer.Mount.SUBPATH)) {
             PlaywrightSupport.newSession(server, SessionOptions.desktop(mount = mount)).use { session ->
                 session.open()
                 assertTrue(session.waitForServiceWorkerReady(), "SW failed to activate on $mount")
 
-                // Reload once online so SW controls the client, then go offline and reload
+                // Reload once online so SW controls the client
                 session.page.reload()
                 session.page.waitForLoadState(com.microsoft.playwright.options.LoadState.NETWORKIDLE)
 
+                // Verify app-shell cache miss (credentials = undefined, not null) refetches & refills cache cleanly
+                val cacheMissStatus = session.page.evaluate(
+                    """async () => {
+                        const keys = await caches.keys();
+                        for (const k of keys) {
+                            const c = await caches.open(k);
+                            await c.delete(new URL('./style.css', location.href).href);
+                        }
+                        const resp = await fetch('./style.css');
+                        return resp.status;
+                    }"""
+                ) as Number
+                assertEquals(200, cacheMissStatus.toInt(), "Expected 200 on SW app-shell cache miss for $mount")
+
+                // Verify non-canonical in-scope navigation returns 404 cleanly instead of crashing/hanging in SW
+                val missingUrl = "${session.baseUrl}missing-page"
+                val missingResp = session.page.navigate(missingUrl)
+                assertEquals(404, missingResp?.status(), "Expected 404 for non-canonical navigation on $mount")
+                assertTrue(session.pageErrors.isEmpty(), "Unexpected page errors on 404 navigation: ${session.pageErrors}")
+                // Chromium logs a console error for the intentional 404 response; clear it before offline checks
+                session.clearCapturedErrors()
+
+                // Return to app shell, go offline, and verify offline reload succeeds
+                session.open()
                 session.context.setOffline(true)
                 session.page.reload()
                 session.page.locator("#pasteArea").waitFor()

@@ -3,7 +3,7 @@ import org.gradle.api.tasks.testing.logging.TestLogEvent
 import java.io.File
 
 plugins {
-    kotlin("jvm")
+    alias(libs.plugins.kotlin.jvm)
 }
 
 repositories {
@@ -16,10 +16,9 @@ kotlin {
 }
 
 dependencies {
-    testImplementation(platform("org.junit:junit-bom:5.14.1"))
-    testImplementation("org.junit.jupiter:junit-jupiter")
-    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
-    testImplementation("com.microsoft.playwright:playwright:1.65.1")
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+    testImplementation(libs.playwright)
 }
 
 tasks.test {
@@ -67,10 +66,21 @@ tasks.test {
     }
 
     val preinstalledBrowsers = file("/opt/ms-playwright")
+    val hasExplicitBrowser = !System.getProperty("browserExe").isNullOrBlank() ||
+        listOf(
+            "BROWSER_EXE",
+            "PLAYWRIGHT_CHROMIUM_EXECUTABLE",
+            "CHROMIUM_EXECUTABLE",
+            "CHROME_EXECUTABLE"
+        ).any { !System.getenv(it).isNullOrBlank() } ||
+        file("/usr/bin/google-chrome").isFile
+
     if (System.getenv("PLAYWRIGHT_BROWSERS_PATH").isNullOrBlank() && preinstalledBrowsers.isDirectory) {
         environment("PLAYWRIGHT_BROWSERS_PATH", preinstalledBrowsers.absolutePath)
     }
-    if (System.getenv("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD").isNullOrBlank()) {
+    if (System.getenv("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD").isNullOrBlank() &&
+        (preinstalledBrowsers.isDirectory || hasExplicitBrowser)
+    ) {
         environment("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")
     }
 

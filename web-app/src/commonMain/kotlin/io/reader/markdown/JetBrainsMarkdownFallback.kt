@@ -8,6 +8,7 @@ import org.intellij.markdown.ast.ASTNode
 import org.intellij.markdown.ast.accept
 import org.intellij.markdown.ast.findChildOfType
 import org.intellij.markdown.ast.getTextInNode
+import org.intellij.markdown.ast.impl.ListCompositeNode
 import org.intellij.markdown.flavours.gfm.GFMElementTypes
 import org.intellij.markdown.flavours.gfm.GFMFlavourDescriptor
 import org.intellij.markdown.flavours.gfm.GFMTokenTypes
@@ -18,6 +19,7 @@ import org.intellij.markdown.html.LinkGeneratingProvider
 import org.intellij.markdown.html.ReferenceLinksGeneratingProvider
 import org.intellij.markdown.html.TransparentInlineHolderProvider
 import org.intellij.markdown.html.entities.EntityConverter
+import org.intellij.markdown.parser.CancellationToken
 import org.intellij.markdown.parser.LinkMap
 import org.intellij.markdown.parser.MarkdownParser as JetBrainsParser
 
@@ -27,7 +29,7 @@ internal object JetBrainsMarkdownFallback {
     private val flavour = GFMFlavourDescriptor(useSafeLinks = false, absolutizeAnchorLinks = false)
 
     private val BARE_UPPER_URL_REGEX = Regex(
-        """(?<![A-Za-z0-9@/_-])(?:https?://|ftp://|www\.)[^\s<>"'`]+""",
+        """(?<![A-Za-z0-9@/_-])(?:https?://|ftp://|www\.)(?:(?!&(?:lt|gt|quot|#0?39);)[^\s<>"'`])+""",
         RegexOption.IGNORE_CASE
     )
     private val EMAIL_RE = Regex("""^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$""")
@@ -226,24 +228,17 @@ internal object JetBrainsMarkdownFallback {
         baseProviders[MarkdownElementTypes.HTML_BLOCK] = escapeRawHtml
         baseProviders[MarkdownTokenTypes.HTML_TAG] = escapeRawHtml
 
-        // Text nodes: linkify uppercase HTTP:// / WWW. autolinks when not inside a link
+        // Emit escaped text leaf nodes when traversed directly by custom providers (e.g. <del>, task lists)
         val baseTextProvider = baseProviders[MarkdownTokenTypes.TEXT]
-        baseProviders[MarkdownTokenTypes.TEXT] = object : GeneratingProvider {
-            override fun processNode(
-                visitor: HtmlGenerator.HtmlGeneratingVisitor,
-                text: String,
-                node: ASTNode
-            ) {
-                val raw = node.getTextInNode(text).toString()
-                val escaped = EntityConverter.replaceEntities(raw, processEntities = true, processEscapes = true)
-                if (linkDepth == 0 && escaped.length >= 4 &&
-                    (escaped.contains("://") || escaped.contains("www.", ignoreCase = true))
+        if (baseTextProvider == null) {
+            baseProviders[MarkdownTokenTypes.TEXT] = object : GeneratingProvider {
+                override fun processNode(
+                    visitor: HtmlGenerator.HtmlGeneratingVisitor,
+                    text: String,
+                    node: ASTNode
                 ) {
-                    visitor.consumeHtml(linkifyBareUrls(escaped))
-                } else if (baseTextProvider != null) {
-                    baseTextProvider.processNode(visitor, text, node)
-                } else {
-                    visitor.consumeHtml(escaped)
+                    val raw = node.getTextInNode(text).toString()
+                    visitor.consumeHtml(EntityConverter.replaceEntities(raw, processEntities = true, processEscapes = true))
                 }
             }
         }
@@ -428,10 +423,7 @@ internal object JetBrainsMarkdownFallback {
                         }
                         if (!emittedCheckbox && child.type == MarkdownElementTypes.PARAGRAPH) {
                             emittedCheckbox = true
-                            val isLoose = node.parent?.let { listNode ->
-                                // Check whether list is loose by inspecting blank lines between items
-                                listNode.getTextInNode(text).contains("\n\n")
-                            } ?: false
+                            val isLoose = (node.parent as? ListCompositeNode)?.loose == true
                             if (isLoose) {
                                 visitor.consumeHtml("<p>")
                                 visitor.consumeHtml(checkboxHtml)
@@ -564,7 +556,8 @@ internal object JetBrainsMarkdownFallback {
         smartHeadings: Boolean
     ): String {
         if (src.isEmpty()) return ""
-        val tree = JetBrainsParser(flavour, true).buildMarkdownTreeFromString(src as CharSequence)
+        val tree = JetBrainsParser(flavour, true, CancellationToken.NonCancellable)
+            .buildMarkdownTreeFromString(src as CharSequence)
         val providers = buildProviders(tree, src, startLine, allocator, smartHeadings)
         val html = HtmlGenerator(src, tree, providers, includeSrcPositions = false).generateHtml()
         return linkifyHtmlOutsideAnchorsAndCode(html)
@@ -572,7 +565,8 @@ internal object JetBrainsMarkdownFallback {
 
     fun renderInline(src: String, extractPlain: Boolean = false): InlineRenderResult {
         if (src.isEmpty()) return InlineRenderResult("", "")
-        val tree = JetBrainsParser(flavour, true).buildMarkdownTreeFromString(src as CharSequence)
+        val tree = JetBrainsParser(flavour, true, CancellationToken.NonCancellable)
+            .buildMarkdownTreeFromString(src as CharSequence)
         val providers = buildProviders(tree, src, 0, HeadingIdAllocator(), smartHeadings = false)
         val rawHtml = HtmlGenerator(src, tree, providers, includeSrcPositions = false).generateHtml().trim()
         val unwrapped = if (rawHtml.startsWith("<p>") && rawHtml.endsWith("</p>") &&

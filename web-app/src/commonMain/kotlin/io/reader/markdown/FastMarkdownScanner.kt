@@ -27,8 +27,7 @@ internal object FastMarkdownScanner {
 
     private fun isPunctCode(code: Int): Boolean {
         if (code < 128) return ASCII_PUNCT[code]
-        val ch = code.toChar()
-        return ch.category in setOf(
+        return when (code.toChar().category) {
             CharCategory.DASH_PUNCTUATION,
             CharCategory.START_PUNCTUATION,
             CharCategory.END_PUNCTUATION,
@@ -39,8 +38,30 @@ internal object FastMarkdownScanner {
             CharCategory.MATH_SYMBOL,
             CharCategory.CURRENCY_SYMBOL,
             CharCategory.MODIFIER_SYMBOL,
-            CharCategory.OTHER_SYMBOL
-        )
+            CharCategory.OTHER_SYMBOL -> true
+            else -> false
+        }
+    }
+
+    private fun unescapeMarkdownPunctuation(str: String): String {
+        val firstSlash = str.indexOf('\\')
+        if (firstSlash == -1) return str
+        val len = str.length
+        val sb = StringBuilder(len)
+        var i = 0
+        while (i < len) {
+            if (str[i] == '\\' && i + 1 < len) {
+                val next = str[i + 1].code
+                if (next < 128 && ASCII_PUNCT[next]) {
+                    sb.append(str[i + 1])
+                    i += 2
+                    continue
+                }
+            }
+            sb.append(str[i])
+            i += 1
+        }
+        return sb.toString()
     }
 
     fun escapeMarkdownText(text: String): String {
@@ -454,7 +475,7 @@ internal object FastMarkdownScanner {
                     } else {
                         val inner = src.substring(i + 1, closeAngle)
                         if (!inLink && !inner.contains(' ') && !inner.contains('\n') &&
-                            UrlSanitizer.isAllowedProtocol(inner) && inner.contains(':')
+                            UrlSanitizer.isAllowedUrlScheme(inner)
                         ) {
                             flushText(i)
                             val safeHref = UrlSanitizer.normalizeSafeLinkHref(inner)
@@ -626,7 +647,7 @@ internal object FastMarkdownScanner {
                             pushLiteral("[Image: ${CoreUtils.escapeHtml(label.ifEmpty { "image" })}]")
                             pushPlain(label)
                         } else {
-                            val rawHref = src.substring(destStart, destEnd)
+                            val rawHref = unescapeMarkdownPunctuation(src.substring(destStart, destEnd))
                             val safeHref = UrlSanitizer.normalizeSafeLinkHref(rawHref)
                             val innerRes = if (labelSimple) {
                                 InlineRenderResult(label, label)

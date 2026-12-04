@@ -37,6 +37,9 @@ data class BrowserTtsElements(
 class BrowserSpeechEngineBridge : SpeechEngineBridge {
     private val synth: JsSpeechSynthesis? = WebSpeechSupport.getSynth()
     private var rawVoices: List<JsSpeechSynthesisVoice> = emptyList()
+    // Retain a strong reference to prevent Chromium/WebKit from garbage-collecting
+    // active utterances mid-speech and silently dropping onend/onboundary callbacks.
+    private var activeUtterance: JsSpeechSynthesisUtterance? = null
 
     override val isSupported: Boolean get() = synth != null
     override val isSpeaking: Boolean get() = synth?.speaking == true
@@ -91,11 +94,19 @@ class BrowserSpeechEngineBridge : SpeechEngineBridge {
         utterance.pitch = 1.0
         utterance.onstart = { callbacks.onStart() }
         utterance.onboundary = { ev -> callbacks.onBoundary(ev.name, ev.charIndex) }
-        utterance.onend = { callbacks.onEnd() }
-        utterance.onerror = { ev -> callbacks.onError(ev.error ?: "unknown") }
+        utterance.onend = {
+            if (activeUtterance === utterance) activeUtterance = null
+            callbacks.onEnd()
+        }
+        utterance.onerror = { ev ->
+            if (activeUtterance === utterance) activeUtterance = null
+            callbacks.onError(ev.error ?: "unknown")
+        }
+        activeUtterance = utterance
         try {
             s.speak(utterance)
         } catch (err: Throwable) {
+            if (activeUtterance === utterance) activeUtterance = null
             val jsName = (err.asDynamic().name as? String).orEmpty()
             val jsMsg = (err.asDynamic().message as? String) ?: err.message.orEmpty()
             throw RuntimeException("$jsName: $jsMsg", err)
@@ -111,6 +122,7 @@ class BrowserSpeechEngineBridge : SpeechEngineBridge {
     }
 
     override fun cancel() {
+        activeUtterance = null
         synth?.cancel()
     }
 }
@@ -371,7 +383,7 @@ class BrowserTtsFacade(
         els.audioPlayPauseBtn?.addEventListener("click", { controller.togglePlayPause() })
         els.audioStopBtn?.addEventListener("click", { controller.stopTTS() })
         els.audioSpeedBtn?.addEventListener("click", { controller.cycleVoiceSpeed() })
-        els.voiceSelect?.addEventListener("change", { controller.selectVoice(0) })
+        els.voiceSelect?.addEventListener("change", { controller.selectVoice() })
         els.voiceRateInput?.let { input ->
             input.addEventListener("input", {
                 val clamped = CoreUtils.clampNumber(input.value, 0.5, 2.5, AppConstants.DEFAULT_VOICE_RATE)

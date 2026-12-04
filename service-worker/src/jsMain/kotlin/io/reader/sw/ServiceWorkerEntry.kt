@@ -34,15 +34,26 @@ private fun toRequestCredentials(value: String?): RequestCredentials? = when (va
     else -> null
 }
 
+private fun buildRequestInit(cacheOption: String?, credentialsOption: String?): RequestInit {
+    val init: dynamic = js("({})")
+    toRequestCache(cacheOption)?.let { init.cache = it }
+    toRequestCredentials(credentialsOption)?.let { init.credentials = it }
+    return init.unsafeCast<RequestInit>()
+}
+
 private class BrowserCacheHandle(private val cache: Cache) : SwCacheHandle {
     override fun match(url: String, onDone: (SwResponseHandle?) -> Unit) {
-        cache.match(url).then(
-            onFulfilled = { res ->
-                val matched = res as? Response
-                onDone(if (matched != null) BrowserResponseHandle(matched) else null)
-            },
-            onRejected = { onDone(null) }
-        )
+        try {
+            cache.match(url).then(
+                onFulfilled = { res ->
+                    val matched = res as? Response
+                    onDone(if (matched != null) BrowserResponseHandle(matched) else null)
+                },
+                onRejected = { onDone(null) }
+            )
+        } catch (_: Throwable) {
+            onDone(null)
+        }
     }
 
     override fun put(url: String, response: SwResponseHandle, onDone: () -> Unit) {
@@ -62,14 +73,17 @@ private class BrowserCacheHandle(private val cache: Cache) : SwCacheHandle {
     }
 
     override fun addAll(requests: List<SwRequestInfo>, onDone: () -> Unit, onError: (Throwable) -> Unit) {
-        val jsRequests = requests.map { req ->
-            val init = RequestInit(cache = toRequestCache(req.cache))
-            Request(req.url, init)
-        }.toTypedArray()
-        cache.addAll(jsRequests).then(
-            onFulfilled = { onDone() },
-            onRejected = { err -> onError(err) }
-        )
+        try {
+            val jsRequests = requests.map { req ->
+                Request(req.url, buildRequestInit(req.cache, req.credentials))
+            }.toTypedArray()
+            cache.addAll(jsRequests).then(
+                onFulfilled = { onDone() },
+                onRejected = { err -> onError(err) }
+            )
+        } catch (err: Throwable) {
+            onError(err)
+        }
     }
 }
 
@@ -94,21 +108,36 @@ private class BrowserSwEnvironment(private val scopeGlobal: ServiceWorkerGlobalS
 
     override fun extractOrigin(url: String): String = URL(url).origin
 
-    override fun openCache(name: String, onDone: (SwCacheHandle) -> Unit) {
-        scopeGlobal.caches.open(name).then { cache ->
-            onDone(BrowserCacheHandle(cache))
+    override fun openCache(name: String, onDone: (SwCacheHandle) -> Unit, onError: (Throwable) -> Unit) {
+        try {
+            scopeGlobal.caches.open(name).then(
+                onFulfilled = { cache -> onDone(BrowserCacheHandle(cache)) },
+                onRejected = { err -> onError(err) }
+            )
+        } catch (err: Throwable) {
+            onError(err)
         }
     }
 
-    override fun cacheKeys(onDone: (List<String>) -> Unit) {
-        scopeGlobal.caches.keys().then { keys ->
-            onDone(keys.toList())
+    override fun cacheKeys(onDone: (List<String>) -> Unit, onError: (Throwable) -> Unit) {
+        try {
+            scopeGlobal.caches.keys().then(
+                onFulfilled = { keys -> onDone(keys.toList()) },
+                onRejected = { err -> onError(err) }
+            )
+        } catch (err: Throwable) {
+            onError(err)
         }
     }
 
-    override fun deleteCache(name: String, onDone: (Boolean) -> Unit) {
-        scopeGlobal.caches.delete(name).then { deleted ->
-            onDone(deleted)
+    override fun deleteCache(name: String, onDone: (Boolean) -> Unit, onError: (Throwable) -> Unit) {
+        try {
+            scopeGlobal.caches.delete(name).then(
+                onFulfilled = { deleted -> onDone(deleted) },
+                onRejected = { err -> onError(err) }
+            )
+        } catch (err: Throwable) {
+            onError(err)
         }
     }
 
@@ -119,25 +148,39 @@ private class BrowserSwEnvironment(private val scopeGlobal: ServiceWorkerGlobalS
         onDone: (SwResponseHandle?) -> Unit,
         onError: (Throwable) -> Unit
     ) {
-        val init = RequestInit(
-            cache = toRequestCache(cacheOption),
-            credentials = toRequestCredentials(credentialsOption)
-        )
-        val reqObj = Request(request.url, init)
-        scopeGlobal.fetch(reqObj).then(
-            onFulfilled = { response -> onDone(BrowserResponseHandle(response)) },
-            onRejected = { err -> onError(err) }
-        )
+        try {
+            val reqObj = Request(request.url, buildRequestInit(cacheOption, credentialsOption))
+            scopeGlobal.fetch(reqObj).then(
+                onFulfilled = { response -> onDone(BrowserResponseHandle(response)) },
+                onRejected = { err -> onError(err) }
+            )
+        } catch (err: Throwable) {
+            onError(err)
+        }
     }
 
     override fun errorResponse(): SwResponseHandle = BrowserResponseHandle(Response.error())
 
-    override fun skipWaiting(onDone: () -> Unit) {
-        scopeGlobal.skipWaiting().then { onDone() }
+    override fun skipWaiting(onDone: () -> Unit, onError: (Throwable) -> Unit) {
+        try {
+            scopeGlobal.skipWaiting().then(
+                onFulfilled = { onDone() },
+                onRejected = { err -> onError(err) }
+            )
+        } catch (err: Throwable) {
+            onError(err)
+        }
     }
 
-    override fun claimClients(onDone: () -> Unit) {
-        scopeGlobal.clients.claim().then { onDone() }
+    override fun claimClients(onDone: () -> Unit, onError: (Throwable) -> Unit) {
+        try {
+            scopeGlobal.clients.claim().then(
+                onFulfilled = { onDone() },
+                onRejected = { err -> onError(err) }
+            )
+        } catch (err: Throwable) {
+            onError(err)
+        }
     }
 
     override fun warn(message: String, error: Throwable?) {
@@ -189,8 +232,12 @@ fun main() {
             FetchStrategy.NAVIGATION -> {
                 fetchEvent.respondWith(
                     Promise<Response> { resolve, _ ->
-                        logic.handleNavigation(info) { resp ->
-                            resolve((resp as BrowserResponseHandle).raw)
+                        try {
+                            logic.handleNavigation(info) { resp ->
+                                resolve((resp as BrowserResponseHandle).raw)
+                            }
+                        } catch (_: Throwable) {
+                            resolve(Response.error())
                         }
                     }
                 )
@@ -198,8 +245,12 @@ fun main() {
             FetchStrategy.APP_SHELL -> {
                 fetchEvent.respondWith(
                     Promise<Response> { resolve, _ ->
-                        logic.handleAppShell(info) { resp ->
-                            resolve((resp as BrowserResponseHandle).raw)
+                        try {
+                            logic.handleAppShell(info) { resp ->
+                                resolve((resp as BrowserResponseHandle).raw)
+                            }
+                        } catch (_: Throwable) {
+                            resolve(Response.error())
                         }
                     }
                 )

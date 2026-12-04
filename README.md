@@ -26,7 +26,7 @@ Reader-webapp/
 │   └── deploy-pages.yml            # Builds build/dist/pwa/ and deploys to GitHub Pages
 ├── gradle/
 │   ├── libs.versions.toml          # Pinned Kotlin, JetBrains Markdown, JUnit 5 & Playwright versions
-│   └── wrapper/                    # Gradle 8.14.3 wrapper
+│   └── wrapper/                    # Gradle 8.14.4 wrapper
 ├── web-app/                        # Kotlin Multiplatform (jvm + js)
 │   └── src/
 │       ├── commonMain/kotlin/io/reader/

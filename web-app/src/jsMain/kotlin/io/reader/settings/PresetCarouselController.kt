@@ -141,7 +141,7 @@ class PresetCarouselController(
         hint.classList.add("show")
         ctx.state.ui.gestureHintTimerId?.let { window.clearTimeout(it) }
         ctx.state.ui.gestureHintTimerId = window.setTimeout({
-            ctx.els.gestureHint?.classList?.remove("show")
+            hint.classList.remove("show")
         }, 900)
     }
 

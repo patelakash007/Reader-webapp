@@ -2,7 +2,6 @@ package io.reader.core
 
 /**
  * Visual reading preset pairing a system font stack key with a CSS theme key.
- * Exact contract from PROJECT.md § Interface Contracts #1.
  */
 data class Preset(
     val name: String,
@@ -12,7 +11,7 @@ data class Preset(
 )
 
 /**
- * Pure UI, preset carousel, and touch-gesture state mirroring `context.state` in `src/context.mjs`.
+ * Platform-independent UI, preset carousel, and touch-gesture state.
  */
 data class ReaderUiState(
     var currentText: String = "",
@@ -34,8 +33,8 @@ data class ReaderUiState(
 )
 
 /**
- * Pure reader render lifecycle state mirroring `context.runtime.reader` in `src/context.mjs`
- * (DOM focus restoration target `lastActiveElement` lives in the `jsMain` navigation adapter).
+ * Pure reader render lifecycle state (DOM focus restoration target `lastActiveElement`
+ * lives in the `jsMain` navigation adapter).
  */
 class ReaderRuntimeState(
     var activeRenderId: Int = 0,
@@ -43,7 +42,6 @@ class ReaderRuntimeState(
 ) {
     /**
      * Cancels any in-flight incremental render by bumping [activeRenderId] and clearing [flushRender].
-     * Mirrors the pure state portion of `cancelPendingRender` in `src/utils.mjs:93-95`.
      */
     fun cancelPendingRender(): Int {
         activeRenderId += 1
@@ -53,8 +51,7 @@ class ReaderRuntimeState(
 }
 
 /**
- * Pure TTS playback session state mirroring the platform-independent fields of
- * `context.runtime.tts` in `src/context.mjs`.
+ * Platform-independent TTS playback session state.
  */
 data class TtsSessionState(
     var voicesSignature: String = "",

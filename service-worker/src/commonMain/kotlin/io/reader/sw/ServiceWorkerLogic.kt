@@ -27,9 +27,9 @@ interface SwEnvironment {
     fun stripHash(url: String): String
     fun stripHashAndSearch(url: String): String
     fun extractOrigin(url: String): String
-    fun openCache(name: String, onDone: (SwCacheHandle) -> Unit)
-    fun cacheKeys(onDone: (List<String>) -> Unit)
-    fun deleteCache(name: String, onDone: (Boolean) -> Unit)
+    fun openCache(name: String, onDone: (SwCacheHandle) -> Unit, onError: (Throwable) -> Unit)
+    fun cacheKeys(onDone: (List<String>) -> Unit, onError: (Throwable) -> Unit)
+    fun deleteCache(name: String, onDone: (Boolean) -> Unit, onError: (Throwable) -> Unit)
     fun fetchNetwork(
         request: SwRequestInfo,
         cacheOption: String?,
@@ -38,8 +38,8 @@ interface SwEnvironment {
         onError: (Throwable) -> Unit
     )
     fun errorResponse(): SwResponseHandle
-    fun skipWaiting(onDone: () -> Unit)
-    fun claimClients(onDone: () -> Unit)
+    fun skipWaiting(onDone: () -> Unit, onError: (Throwable) -> Unit)
+    fun claimClients(onDone: () -> Unit, onError: (Throwable) -> Unit)
     fun warn(message: String, error: Throwable?)
 }
 
@@ -83,37 +83,64 @@ class ServiceWorkerLogic(private val env: SwEnvironment) {
     }
 
     fun handleInstall(onDone: () -> Unit, onError: (Throwable) -> Unit) {
-        env.openCache(ServiceWorkerConfig.CACHE_NAME) { cache ->
-            val requests = ServiceWorkerConfig.APP_SHELL.map { path ->
-                SwRequestInfo(url = env.resolveUrl(path, env.scope), cache = "reload")
-            }
-            cache.addAll(
-                requests = requests,
-                onDone = { env.skipWaiting(onDone) },
-                onError = onError
-            )
-        }
+        env.openCache(
+            name = ServiceWorkerConfig.CACHE_NAME,
+            onDone = { cache ->
+                val requests = ServiceWorkerConfig.APP_SHELL.map { path ->
+                    SwRequestInfo(url = env.resolveUrl(path, env.scope), cache = "reload")
+                }
+                cache.addAll(
+                    requests = requests,
+                    onDone = { env.skipWaiting(onDone = onDone, onError = onError) },
+                    onError = onError
+                )
+            },
+            onError = onError
+        )
     }
 
     fun handleActivate(onDone: () -> Unit) {
-        env.cacheKeys { keys ->
-            val stale = keys.filter {
-                it.startsWith(ServiceWorkerConfig.CACHE_PREFIX) && it != ServiceWorkerConfig.CACHE_NAME
-            }
-            if (stale.isEmpty()) {
-                env.claimClients(onDone)
-                return@cacheKeys
-            }
-            var remaining = stale.size
-            for (key in stale) {
-                env.deleteCache(key) {
+        fun finishActivate() {
+            env.claimClients(
+                onDone = onDone,
+                onError = { err ->
+                    env.warn("Service worker clients.claim failed.", err)
+                    onDone()
+                }
+            )
+        }
+        env.cacheKeys(
+            onDone = { keys ->
+                val stale = keys.filter {
+                    it.startsWith(ServiceWorkerConfig.CACHE_PREFIX) && it != ServiceWorkerConfig.CACHE_NAME
+                }
+                if (stale.isEmpty()) {
+                    finishActivate()
+                    return@cacheKeys
+                }
+                var remaining = stale.size
+                fun onDeletedOne() {
                     remaining -= 1
                     if (remaining == 0) {
-                        env.claimClients(onDone)
+                        finishActivate()
                     }
                 }
+                for (key in stale) {
+                    env.deleteCache(
+                        name = key,
+                        onDone = { onDeletedOne() },
+                        onError = { err ->
+                            env.warn("Service worker stale cache delete failed for $key.", err)
+                            onDeletedOne()
+                        }
+                    )
+                }
+            },
+            onError = { err ->
+                env.warn("Service worker caches.keys failed during activate.", err)
+                finishActivate()
             }
-        }
+        )
     }
 
     private fun safeCachePut(cache: SwCacheHandle, key: String, response: SwResponseHandle, onDone: () -> Unit) {
@@ -150,6 +177,36 @@ class ServiceWorkerLogic(private val env: SwEnvironment) {
         }
     }
 
+    private fun fetchCanonicalNavigationFromNetwork(
+        cache: SwCacheHandle?,
+        request: SwRequestInfo,
+        requestUrl: String,
+        onResult: (SwResponseHandle) -> Unit
+    ) {
+        val fetchReq = SwRequestInfo(
+            url = requestUrl,
+            method = "GET",
+            mode = request.mode,
+            cache = "no-cache",
+            credentials = "same-origin"
+        )
+        env.fetchNetwork(
+            request = fetchReq,
+            cacheOption = "no-cache",
+            credentialsOption = "same-origin",
+            onDone = { resp ->
+                if (cache != null && resp != null && resp.ok) {
+                    cacheCanonicalNavigation(cache, request, resp) {
+                        onResult(resp)
+                    }
+                } else {
+                    onResult(resp ?: env.errorResponse())
+                }
+            },
+            onError = { onResult(env.errorResponse()) }
+        )
+    }
+
     fun handleNavigation(request: SwRequestInfo, onResult: (SwResponseHandle) -> Unit) {
         if (!isCanonicalNavigation(request)) {
             env.fetchNetwork(
@@ -163,74 +220,76 @@ class ServiceWorkerLogic(private val env: SwEnvironment) {
         }
 
         val requestUrl = getRequestUrl(request)
-        env.openCache(ServiceWorkerConfig.CACHE_NAME) { cache ->
-            cache.match(requestUrl) { matchReq ->
-                if (matchReq != null) {
-                    onResult(matchReq)
-                    return@match
-                }
-                cache.match(indexUrl) { matchIndex ->
-                    if (matchIndex != null) {
-                        onResult(matchIndex)
+        env.openCache(
+            name = ServiceWorkerConfig.CACHE_NAME,
+            onDone = { cache ->
+                cache.match(requestUrl) { matchReq ->
+                    if (matchReq != null) {
+                        onResult(matchReq)
                         return@match
                     }
-                    cache.match(rootUrl) { matchRoot ->
-                        if (matchRoot != null) {
-                            onResult(matchRoot)
+                    cache.match(indexUrl) { matchIndex ->
+                        if (matchIndex != null) {
+                            onResult(matchIndex)
                             return@match
                         }
-                        val fetchReq = SwRequestInfo(
-                            url = requestUrl,
-                            method = "GET",
-                            mode = request.mode,
-                            cache = "no-cache",
-                            credentials = "same-origin"
-                        )
-                        env.fetchNetwork(
-                            request = fetchReq,
-                            cacheOption = "no-cache",
-                            credentialsOption = "same-origin",
-                            onDone = { resp ->
-                                if (resp != null && resp.ok) {
-                                    cacheCanonicalNavigation(cache, request, resp) {
-                                        onResult(resp)
-                                    }
-                                } else {
-                                    onResult(resp ?: env.errorResponse())
-                                }
-                            },
-                            onError = { onResult(env.errorResponse()) }
-                        )
+                        cache.match(rootUrl) { matchRoot ->
+                            if (matchRoot != null) {
+                                onResult(matchRoot)
+                                return@match
+                            }
+                            fetchCanonicalNavigationFromNetwork(cache, request, requestUrl, onResult)
+                        }
                     }
                 }
+            },
+            onError = { err ->
+                env.warn("Service worker cache open failed during navigation.", err)
+                fetchCanonicalNavigationFromNetwork(null, request, requestUrl, onResult)
             }
-        }
+        )
+    }
+
+    private fun fetchAppShellFromNetwork(
+        cache: SwCacheHandle?,
+        cacheKey: String,
+        request: SwRequestInfo,
+        onResult: (SwResponseHandle) -> Unit
+    ) {
+        env.fetchNetwork(
+            request = request,
+            cacheOption = "no-cache",
+            credentialsOption = null,
+            onDone = { resp ->
+                if (cache != null && resp != null && resp.ok) {
+                    safeCachePut(cache, cacheKey, resp.cloneResponse()) {
+                        onResult(resp)
+                    }
+                } else {
+                    onResult(resp ?: env.errorResponse())
+                }
+            },
+            onError = { onResult(env.errorResponse()) }
+        )
     }
 
     fun handleAppShell(request: SwRequestInfo, onResult: (SwResponseHandle) -> Unit) {
         val cacheKey = getRequestUrl(request)
-        env.openCache(ServiceWorkerConfig.CACHE_NAME) { cache ->
-            cache.match(cacheKey) { cached ->
-                if (cached != null) {
-                    onResult(cached)
-                    return@match
+        env.openCache(
+            name = ServiceWorkerConfig.CACHE_NAME,
+            onDone = { cache ->
+                cache.match(cacheKey) { cached ->
+                    if (cached != null) {
+                        onResult(cached)
+                        return@match
+                    }
+                    fetchAppShellFromNetwork(cache, cacheKey, request, onResult)
                 }
-                env.fetchNetwork(
-                    request = request,
-                    cacheOption = "no-cache",
-                    credentialsOption = null,
-                    onDone = { resp ->
-                        if (resp != null && resp.ok) {
-                            safeCachePut(cache, cacheKey, resp.cloneResponse()) {
-                                onResult(resp)
-                            }
-                        } else {
-                            onResult(resp ?: env.errorResponse())
-                        }
-                    },
-                    onError = { onResult(env.errorResponse()) }
-                )
+            },
+            onError = { err ->
+                env.warn("Service worker cache open failed during app-shell fetch.", err)
+                fetchAppShellFromNetwork(null, cacheKey, request, onResult)
             }
-        }
+        )
     }
 }

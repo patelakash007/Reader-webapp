@@ -5,7 +5,7 @@ import kotlin.math.min
 
 object CoreUtils {
     /**
-     * Escapes HTML special characters matching `src/utils.mjs:escapeHtml`:
+     * Escapes HTML special characters:
      * `&` -> `&amp;`, `<` -> `&lt;`, `>` -> `&gt;`, `"` -> `&quot;`, `'` -> `&#039;`.
      * Returns `""` for `null`, and returns `str` unchanged without allocation when no
      * escapable characters are present.
@@ -35,9 +35,9 @@ object CoreUtils {
     }
 
     /**
-     * Returns `true` if [value] contains at least one character other than the 7 whitespace
-     * codes skipped by `src/utils.mjs:hasTextContent` (space 32, LF 10, CR 13, TAB 9,
-     * FF 12, VT 11, NBSP 160). Returns `false` for `null`, empty, or whitespace-only strings.
+     * Returns `true` if [value] contains at least one character other than ASCII whitespace
+     * and NBSP (space 32, LF 10, CR 13, TAB 9, FF 12, VT 11, NBSP 160). Returns `false` for
+     * `null`, empty, or whitespace-only strings.
      */
     fun hasTextContent(value: String?): Boolean {
         if (value == null) return false
@@ -63,9 +63,6 @@ object CoreUtils {
     /**
      * Clamps [value] to `[min, max]`, returning [fallback] if [value] is non-finite
      * (`NaN`, `+Infinity`, `-Infinity`).
-     *
-     * NOTE: Parameter order is `(value, min, max, fallback)` per PROJECT.md § Interface Contracts #1
-     * (unlike legacy JS `utils.mjs` which used `(value, fallback, min, max)`).
      */
     fun clampNumber(value: Double, min: Double, max: Double, fallback: Double): Double {
         if (!value.isFinite()) return fallback
@@ -116,7 +113,7 @@ object CoreUtils {
     }
 
     /**
-     * Pure capability-matrix decision matching `src/utils.mjs:isMobileDevice` (L65-75).
+     * Pure capability-matrix decision for distinguishing mobile/tablet touch devices from desktops.
      * Touch laptops with hover + fine pointer return `false`; phones/tablets return `true`.
      */
     fun isMobileCapabilities(

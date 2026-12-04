@@ -32,7 +32,7 @@ flowchart TD
 | --- | --- | --- |
 | `:web-app` (`commonMain`) | JVM + JS | Pure platform-independent domain logic: `io.reader.core` (constants, 20 presets, models, utilities), `io.reader.markdown` (hybrid linear-time scanner + `org.jetbrains:markdown` GFM fallback, XSS URL allowlist, heading ID allocator, 48 reserved DOM IDs), and `io.reader.tts` (`TtsCore` chunking/voice resolution/binary search + `TtsController` playback state machine) |
 | `:web-app` (`jsMain`) | JS (IR) | Thin browser adapters (`org.w3c.dom` + `kotlinx.browser` + Web Speech `external` interfaces) for UI status/focusability, settings/carousel/gestures, streaming renderer, mobile sheet navigation, DOM word tokenizer, and `App.init()` composition root |
-| `:service-worker` | JVM + JS (`webworker`) | Pure `ServiceWorkerLogic` tested on JVM/JS + `ServiceWorkerEntry` compiling to `sw.js` with atomic cache-first navigation & `APP_SHELL` caching (`reader-webapp-shell-v21`) |
+| `:service-worker` | JVM + JS (`webworker`) | Pure `ServiceWorkerLogic` tested on JVM/JS + `ServiceWorkerEntry` compiling to `sw.js` with atomic cache-first navigation & `APP_SHELL` caching (`reader-webapp-shell-v22`) |
 | `:e2e-tests` | JVM (JUnit 5 + Playwright) | Opaque-box Playwright E2E regression suite with an in-process JDK `HttpServer` serving `build/dist/pwa/` simultaneously at `/` and `/Reader-webapp/` |
 
 ## Security, CSP & Zero-Persistence Guarantees

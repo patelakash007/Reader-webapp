@@ -168,11 +168,14 @@ class TtsCoreAndControllerTest {
             lazyChunks.add(entry)
             return entry
         }
-        override fun indexUpToWord(targetWordIndex: Int, flushRender: (() -> Unit)?): TokenizationSnapshot =
-            TokenizationSnapshot(words, if (lazyMode) builtText else text)
+        var indexUpToWordCalls = 0
+        override fun indexUpToWord(targetWordIndex: Int, flushRender: (() -> Unit)?): TokenizationSnapshot {
+            indexUpToWordCalls += 1
+            return TokenizationSnapshot(words, if (lazyMode) builtText else text)
+        }
         override fun preTokenizeChunkElement(chunkElement: Any): Boolean {
             // Simulates hovering ahead on chunk 1 while playing chunk 0
-            if (lazyMode && hasMoreLazyChunks()) {
+            if (lazyMode && hasMoreLazyChunks() && chunkElement != "already-tokenized") {
                 indexNextLazyChunk()
                 return true
             }
@@ -206,8 +209,14 @@ class TtsCoreAndControllerTest {
         assertTrue(ui.audioBarFocusable)
         assertEquals(listOf("Hello world "), speech.spoken)
 
+        // Hovering an already-tokenized chunk must NOT trigger O(N) indexUpToWord snapshot copies
+        val callsBeforeNoopHover = dom.indexUpToWordCalls
+        assertFalse(ctrl.preTokenizeChunkElement("already-tokenized"))
+        assertEquals(callsBeforeNoopHover, dom.indexUpToWordCalls)
+
         // Hover ahead indexes chunk 1 BEFORE chunk 0 ends — must NOT skip chunk 1!
-        ctrl.preTokenizeChunkElement("chunk-1")
+        assertTrue(ctrl.preTokenizeChunkElement("chunk-1"))
+        assertEquals(callsBeforeNoopHover + 1, dom.indexUpToWordCalls)
         speech.lastCallbacks!!.onEnd()
         assertEquals(listOf("Hello world ", "from "), speech.spoken)
 

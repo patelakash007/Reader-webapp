@@ -70,12 +70,15 @@ object UrlSanitizer {
         return decoded
     }
 
-    fun isAllowedProtocol(str: String): Boolean {
+    /**
+     * Returns `true` only for explicit allowlisted URI schemes (`http:`, `https:`, `ftp:`, `mailto:`).
+     * Unlike [isAllowedProtocol], excludes relative `/` paths and `#` fragment anchors so
+     * angle-bracket autolink scanning never treats `</ns:tag>` or `<#a:b>` as a link.
+     */
+    fun isAllowedUrlScheme(str: String): Boolean {
         val len = str.length
-        if (len == 0) return false
-        val c0 = str[0].code
-        if (c0 == 47 || c0 == 35) return true // '/' or '#'
-        val lc0 = c0 or 32
+        if (len < 4) return false
+        val lc0 = str[0].code or 32
         if (lc0 == 104) { // 'h' -> http: or https:
             if (len >= 5 &&
                 (str[1].code or 32) == 116 &&
@@ -89,8 +92,7 @@ object UrlSanitizer {
             return false
         }
         if (lc0 == 102) { // 'f' -> ftp:
-            return len >= 4 &&
-                (str[1].code or 32) == 116 &&
+            return (str[1].code or 32) == 116 &&
                 (str[2].code or 32) == 112 &&
                 str[3].code == 58
         }
@@ -104,6 +106,13 @@ object UrlSanitizer {
                 str[6].code == 58
         }
         return false
+    }
+
+    fun isAllowedProtocol(str: String): Boolean {
+        if (str.isEmpty()) return false
+        val c0 = str[0].code
+        if (c0 == 47 || c0 == 35) return true // '/' or '#'
+        return isAllowedUrlScheme(str)
     }
 
     private fun appendPercentByte(sb: StringBuilder, byteVal: Int) {

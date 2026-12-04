@@ -9,7 +9,6 @@ import org.jetbrains.kotlin.gradle.targets.js.yarn.YarnRootEnvSpec
 plugins {
     alias(libs.plugins.kotlin.multiplatform) apply false
     alias(libs.plugins.kotlin.jvm) apply false
-    alias(libs.plugins.ktlint) apply false
 }
 
 // Ensure Google's Maven Central mirror is always registered on every subproject,

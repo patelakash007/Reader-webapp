@@ -22,7 +22,7 @@ interface TtsControllerApi {
     fun findOrTokenizeWordIndexAtPoint(chunkElement: Any?, clientX: Double, clientY: Double): Int?
     fun setVoiceRate(rate: Double)
     fun cycleVoiceSpeed(): Double
-    fun selectVoice(index: Int)
+    fun selectVoice()
     fun initVoices()
     fun onVisibilityChange(hidden: Boolean)
     fun onPageHide()

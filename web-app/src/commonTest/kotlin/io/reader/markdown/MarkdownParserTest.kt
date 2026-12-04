@@ -101,6 +101,29 @@ class MarkdownParserTest {
         val closeCount = Regex("</a>").findAll(nested).count()
         assertEquals(openCount, closeCount, nested)
         assertFalse(Regex("<a\\b[^>]*>[^<]*<a\\b").containsMatchIn(nested), "Nested anchor found: $nested")
+
+        // Bare URL followed by HTML-escaped quote or angle bracket must stop before the entity
+        val quoteUrl = MarkdownParser.parseMarkdownToHtml("WWW.EXAMPLE.COM/a\"b and HTTP://EXAMPLE.ORG/c<d")
+        assertTrue(quoteUrl.contains("<a href=\"http://WWW.EXAMPLE.COM/a\" target=\"_blank\" rel=\"noopener noreferrer\">WWW.EXAMPLE.COM/a</a>&quot;b"), quoteUrl)
+        assertTrue(quoteUrl.contains("<a href=\"HTTP://EXAMPLE.ORG/c\" target=\"_blank\" rel=\"noopener noreferrer\">HTTP://EXAMPLE.ORG/c</a>&lt;d"), quoteUrl)
+    }
+
+    @Test
+    fun angleBracketAutolinksRejectNonSchemesAndLinkDestinationsUnescapeBackslashes() {
+        val nonScheme = MarkdownParser.parseMarkdownToHtml("See </foo:bar> and <#foo:bar> and <https://example.com/ok>")
+        assertFalse(nonScheme.contains("href=\"/foo:bar\""), nonScheme)
+        assertFalse(nonScheme.contains("href=\"#foo:bar\""), nonScheme)
+        assertTrue(nonScheme.contains("&lt;/foo:bar&gt;"), nonScheme)
+        assertTrue(nonScheme.contains("&lt;#foo:bar&gt;"), nonScheme)
+        assertTrue(nonScheme.contains("<a href=\"https://example.com/ok\" target=\"_blank\" rel=\"noopener noreferrer\">https://example.com/ok</a>"), nonScheme)
+
+        val escapedDest = MarkdownParser.parseMarkdownToHtml("[parens](https://example.com/a\\(b\\))")
+        assertTrue(escapedDest.contains("href=\"https://example.com/a(b)\""), escapedDest)
+
+        // Loose task list separated by whitespace-only blank line uses <p> inside <li>
+        val looseTaskList = "- [x] First\n   \n- [ ] Second\n\n[r]: https://example.com"
+        val looseHtml = MarkdownParser.parseMarkdownToHtml(looseTaskList)
+        assertTrue(looseHtml.contains("<li><p><input checked=\"\" disabled=\"\" type=\"checkbox\"> First</p></li>"), looseHtml)
     }
 
     @Test

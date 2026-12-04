@@ -444,9 +444,10 @@ class TtsController(
     override fun preTokenizeChunkElement(chunkElement: Any): Boolean {
         if (!dom.isLazyMode()) return false
         val didWrap = dom.preTokenizeChunkElement(chunkElement)
+        if (!didWrap) return false
         val refreshed = dom.indexUpToWord(max(0, wordMeta.size - 1), null)
         syncFromSnapshot(refreshed)
-        return didWrap
+        return true
     }
 
     override fun findOrTokenizeWordIndexAtPoint(chunkElement: Any?, clientX: Double, clientY: Double): Int? {
@@ -456,8 +457,9 @@ class TtsController(
             queuedChunkCount = 0
         }
         if (chunkElement != null && dom.isLazyMode()) {
-            dom.preTokenizeChunkElement(chunkElement)
-            syncFromSnapshot(dom.indexUpToWord(max(0, wordMeta.size - 1), null))
+            if (dom.preTokenizeChunkElement(chunkElement)) {
+                syncFromSnapshot(dom.indexUpToWord(max(0, wordMeta.size - 1), null))
+            }
         }
         val idx = dom.findWordIndexAtPoint(chunkElement, clientX, clientY)
         return if (idx != null && idx in wordMeta.indices) idx else null
@@ -487,7 +489,7 @@ class TtsController(
         return next
     }
 
-    override fun selectVoice(index: Int) {
+    override fun selectVoice() {
         if (session.state == AppConstants.STATE_PLAYING) {
             restartFromWord(if (session.currentWordIndex >= 0) session.currentWordIndex else 0)
         } else if (session.state == AppConstants.STATE_PAUSED) {
