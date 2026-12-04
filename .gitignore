@@ -26,3 +26,11 @@ node_modules/
 .cache/
 build/
 coverage/
+
+# Gradle, Kotlin/JS, and agent workspace
+.gradle/
+.kotlin/
+*.iml
+local.properties
+kotlin-js-store/
+.agents/
