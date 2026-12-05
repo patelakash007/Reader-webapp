@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+  workflow_dispatch:
 
 concurrency:
   group: quality-checks-${{ github.workflow }}-${{ github.ref }}
@@ -44,7 +45,11 @@ jobs:
         run: |
           set -euo pipefail
           grep -qi 'Content-Security-Policy' web-app/src/jsMain/resources/index.html
-          if grep -REin '(cdn(js)?|unpkg|jsdelivr)' web-app/src service-worker/src; then
+          if grep -REin '(cdn(js)?|unpkg|jsdelivr)' \
+            web-app/src/commonMain \
+            web-app/src/jsMain \
+            service-worker/src/commonMain \
+            service-worker/src/jsMain; then
             echo "CDN reference found in application source files." >&2
             exit 1
           fi

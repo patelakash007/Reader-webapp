@@ -329,6 +329,19 @@ class ReaderAppE2eTest {
                 session.open()
                 assertTrue(session.waitForServiceWorkerReady(), "SW failed to activate on $mount")
 
+                // Verify manifest and all PWA icons are reachable under this mount
+                val manifestStatus = session.page.evaluate(
+                    "async () => (await fetch('./manifest.webmanifest')).status"
+                ) as Number
+                assertEquals(200, manifestStatus.toInt(), "manifest.webmanifest should be reachable on $mount")
+                for (iconPath in TestFixtures.MANIFEST_ICONS) {
+                    val iconStatus = session.page.evaluate(
+                        "async (p) => (await fetch('./' + p)).status",
+                        iconPath
+                    ) as Number
+                    assertEquals(200, iconStatus.toInt(), "Icon $iconPath should be reachable on $mount")
+                }
+
                 // Reload once online so SW controls the client
                 session.page.reload()
                 session.page.waitForLoadState(com.microsoft.playwright.options.LoadState.NETWORKIDLE)
@@ -366,6 +379,175 @@ class ReaderAppE2eTest {
                 session.assertZeroPersistence()
                 session.assertNoConsoleOrPageErrors()
             }
+        }
+    }
+
+    @Test
+    fun `click-to-speak starts from clicked word, tracks boundaries, ignores links, and supports NO_BOUNDARY fallback`() {
+        val md = """
+            # Reading Companion
+
+            First paragraph introduces [Anchor Link](#reading-companion) inside prose.
+
+            Second paragraph starts with target word beacon for click testing.
+        """.trimIndent()
+
+        PlaywrightSupport.newSession(server, SessionOptions.desktop(ttsMockMode = TtsMockMode.NORMAL)).use { session ->
+            session.openAndRead(md)
+            val page = session.page
+
+            session.expandAccordionSection("listen")
+
+            // Click directly on the second paragraph (triggers lazy tokenization + click-to-speak)
+            val secondPara = page.locator("#readerContent p").nth(1)
+            secondPara.click()
+            session.waitForText("#audioStatusText", TestFixtures.AUDIO_SPEAKING)
+
+            val speaksAfterClick = session.ttsMockLog().filter { it["type"] == "speak" }
+            assertTrue(speaksAfterClick.isNotEmpty(), "Expected speak() call on click-to-speak")
+            val spokenText = speaksAfterClick.last()["text"] as String
+            assertFalse(
+                spokenText.startsWith("Reading Companion"),
+                "Click-to-speak on second paragraph should not restart from document beginning: $spokenText"
+            )
+
+            // Fire word boundary event and verify active word highlight updates
+            val wordOffset = spokenText.indexOf("beacon")
+            if (wordOffset >= 0) {
+                session.ttsFireBoundary(wordOffset)
+                page.waitForFunction("() => (document.querySelector('#readerContent .tts-word.active')?.textContent || '') === 'beacon'")
+            }
+
+            // Clicking an anchor link inside readerContent must NOT hijack and trigger another speak()
+            val speakCountBeforeLink = session.ttsMockLog().count { it["type"] == "speak" }
+            page.locator("#readerContent a[href='#reading-companion']").click()
+            assertEquals(
+                speakCountBeforeLink,
+                session.ttsMockLog().count { it["type"] == "speak" },
+                "Clicking an in-document link must not trigger click-to-speak"
+            )
+
+            session.assertNoConsoleOrPageErrors()
+        }
+
+        // NO_BOUNDARY mode: browser never fires onboundary; estimate timer must still highlight words
+        PlaywrightSupport.newSession(server, SessionOptions.desktop(ttsMockMode = TtsMockMode.NO_BOUNDARY)).use { session ->
+            session.openAndRead(TestFixtures.SIMPLE_ARTICLE_MARKDOWN)
+            val page = session.page
+            session.expandAccordionSection("listen")
+            page.locator("#ttsBtn").click()
+            session.waitForText("#audioStatusText", TestFixtures.AUDIO_SPEAKING)
+            page.waitForFunction("() => document.querySelector('#readerContent .tts-word.active') !== null")
+            session.assertNoConsoleOrPageErrors()
+        }
+    }
+
+    @Test
+    fun `TTS async error recovery, dynamic voice updates, and mid-playback voice switch`() {
+        PlaywrightSupport.newSession(server, SessionOptions.desktop(ttsMockMode = TtsMockMode.NORMAL)).use { session ->
+            session.openAndRead(TestFixtures.SIMPLE_ARTICLE_MARKDOWN)
+            val page = session.page
+
+            session.expandAccordionSection("listen")
+            page.locator("#ttsBtn").click()
+            session.waitForText("#audioStatusText", TestFixtures.AUDIO_SPEAKING)
+
+            // Switching voice during active playback restarts speech with the chosen voiceURI
+            page.locator("#voiceSelect").selectOption("mock-fr-fr-1")
+            page.waitForFunction(
+                "() => (window.__ttsMockLog || []).some(e => e.type === 'speak' && e.voiceURI === 'mock-fr-fr-1')"
+            )
+
+            // Async synthesis-failed error displays error banner and returns cleanly to idle
+            session.ttsFireError("synthesis-failed")
+            session.waitForText("#readerStatusMessage", TestFixtures.MSG_TTS_STOPPED_UNEXPECTEDLY)
+            session.waitForText("#audioStatusText", TestFixtures.AUDIO_READY)
+            assertFalse(page.locator("#audioPlayerBar").getAttribute("class")!!.contains("active"))
+
+            // Dynamic voiceschanged updates #voiceSelect options
+            session.ttsSetVoices(
+                listOf(
+                    mapOf("name" to "German Studio", "lang" to "de-DE", "voiceURI" to "mock-de-1", "default" to true),
+                    mapOf("name" to "Japanese Clear", "lang" to "ja-JP", "voiceURI" to "mock-ja-1", "default" to false)
+                )
+            )
+            page.waitForFunction("() => document.querySelectorAll('#voiceSelect option').length === 2")
+            assertTrue(page.locator("#voiceSelect").innerText().contains("German Studio"))
+
+            session.assertZeroPersistence()
+            session.assertNoConsoleOrPageErrors()
+        }
+    }
+
+    @Test
+    fun `global preset arrow shortcuts, form-control isolation, dark mode toggle, and typography sliders`() {
+        PlaywrightSupport.newSession(server, SessionOptions.desktop()).use { session ->
+            session.openAndRead(TestFixtures.SIMPLE_ARTICLE_MARKDOWN)
+            val page = session.page
+
+            // Global ArrowRight switches Claude -> Zen and displays gesture hint
+            page.locator("#readerContent").focus()
+            page.keyboard().press("ArrowRight")
+            session.waitForText("#themeSettingsSummary", "Zen, Light")
+            assertTrue(page.locator("#gestureHintText").innerText().contains("Zen"))
+
+            // Focusing a toolbar range input isolates ArrowRight so presets do NOT change
+            session.expandAccordionSection("text")
+            page.locator("#lineHeightInput").focus()
+            page.keyboard().press("ArrowRight")
+            assertEquals("Zen, Light", page.locator("#themeSettingsSummary").innerText().trim())
+
+            // Letter spacing slider and font size buttons update styles and aria-pressed
+            page.evaluate(
+                """() => {
+                    const ls = document.getElementById('letterSpacingInput');
+                    ls.value = '0.05';
+                    ls.dispatchEvent(new Event('input', { bubbles: true }));
+                }"""
+            )
+            assertEquals("0.05em", page.locator("#letterSpacingVal").innerText().trim())
+            page.locator("[data-size='small']").click()
+            assertEquals("true", page.locator("[data-size='small']").getAttribute("aria-pressed"))
+            assertEquals("false", page.locator("[data-size='medium']").getAttribute("aria-pressed"))
+
+            // Mode switch Light -> Dark -> Light
+            session.selectMode(dark = true)
+            session.waitForText("#themeSettingsSummary", "Night, Dark")
+            assertTrue(page.evaluate("() => document.body.classList.contains('theme-dark')") as Boolean)
+            session.selectMode(dark = false)
+            session.waitForText("#themeSettingsSummary", "Claude, Light")
+            assertTrue(page.evaluate("() => document.body.classList.contains('theme-claude')") as Boolean)
+
+            session.assertZeroPersistence()
+            session.assertNoConsoleOrPageErrors()
+        }
+    }
+
+    @Test
+    fun `mobile bottom sheet closes via backdrop, handle, and Escape restoring focus`() {
+        PlaywrightSupport.newSession(server, SessionOptions.mobile()).use { session ->
+            session.openAndRead(TestFixtures.SIMPLE_ARTICLE_MARKDOWN)
+            val page = session.page
+
+            // 1. Close via backdrop click
+            session.openMobileSheet()
+            page.locator("#sheetBackdrop").click(com.microsoft.playwright.Locator.ClickOptions().setForce(true))
+            page.waitForFunction("() => !document.getElementById('toolbar').classList.contains('expanded')")
+            assertFalse(page.evaluate("() => document.body.classList.contains('mobile-sheet-active')") as Boolean)
+
+            // 2. Close via bottom sheet handle click
+            session.openMobileSheet()
+            page.locator("#bottomSheetHandle").click()
+            page.waitForFunction("() => !document.getElementById('toolbar').classList.contains('expanded')")
+
+            // 3. Close via Escape key without leaving readerView
+            session.openMobileSheet()
+            page.keyboard().press("Escape")
+            page.waitForFunction("() => !document.getElementById('toolbar').classList.contains('expanded')")
+            assertTrue(page.evaluate("() => document.getElementById('readerView').classList.contains('active')") as Boolean)
+
+            session.assertZeroPersistence()
+            session.assertNoConsoleOrPageErrors()
         }
     }
 }

@@ -3,6 +3,7 @@ package io.reader.core
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 class UtilsTest {
@@ -197,5 +198,20 @@ class UtilsTest {
 
         // Non-hover touch device with fine pointer
         assertTrue(CoreUtils.isMobileCapabilities(hasTouch = true, hasHover = false, hasFinePointer = true, isCoarsePointer = false))
+    }
+
+    @Test
+    fun readerRuntimeStateCancelPendingRenderIncrementsIdAndClearsFlushCallback() {
+        val reader = ReaderRuntimeState()
+        var flushed = false
+        reader.flushRender = { flushed = true }
+
+        assertEquals(1, reader.cancelPendingRender())
+        assertEquals(1, reader.activeRenderId)
+        assertNull(reader.flushRender)
+        assertFalse(flushed)
+
+        assertEquals(2, reader.cancelPendingRender())
+        assertEquals(2, reader.activeRenderId)
     }
 }

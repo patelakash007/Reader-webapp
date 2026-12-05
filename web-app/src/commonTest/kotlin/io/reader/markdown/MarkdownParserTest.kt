@@ -4,7 +4,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
-import kotlin.test.assertNotEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlin.time.TimeSource
@@ -231,7 +230,191 @@ class MarkdownParserTest {
         assertTrue(pathHtml.isNotEmpty())
         val elapsedMs = mark.elapsedNow().inWholeMilliseconds
         assertTrue(elapsedMs < 5_000, "Stress test exceeded budget: ${elapsedMs}ms")
-        assertNotEquals(0, ReservedDomIds.ALL.size)
-        assertEquals(48, ReservedDomIds.ALL.size)
+    }
+
+    @Test
+    fun emptyWhitespaceAndCrlfNormalization() {
+        assertEquals("", MarkdownParser.parseMarkdownToHtml(""))
+        assertEquals("", MarkdownParser.parseMarkdownToHtml("   \n\t\n  "))
+
+        val emptyStream = MarkdownParser.createChunkedMarkdownStream("")
+        assertFalse(emptyStream.usesFallback)
+        assertTrue(emptyStream.isDone)
+        assertNull(emptyStream.nextChunk())
+        assertEquals("", emptyStream.renderAll())
+
+        val crlf = "# Title\r\n\r\nLine one\r\nLine two\rParagraph after lone CR"
+        val html = MarkdownParser.parseMarkdownToHtml(crlf)
+        assertTrue(html.contains("<h1 id=\"title\">Title</h1>"), html)
+        assertTrue(html.contains("<p>Line one\nLine two\nParagraph after lone CR</p>"), html)
+    }
+
+    @Test
+    fun blockquotesCodeBlocksHardBreaksAndBackslashEscapes() {
+        val md = """
+            > Outer quote
+            > > Nested quote
+            >
+            > - Quoted list item
+
+                indentedCode(1 < 2)
+
+            ````markdown
+            ```
+            nested fence
+            ```
+            ````
+
+            ```
+            unclosed fence at eof
+
+        """.trimIndent()
+        val html = MarkdownParser.parseMarkdownToHtml(md)
+        assertTrue(html.contains("<blockquote>"), html)
+        assertTrue(html.contains("Outer quote"), html)
+        assertTrue(html.contains("Nested quote"), html)
+        assertTrue(html.contains("<li>Quoted list item</li>"), html)
+        assertTrue(html.contains("<pre><code>indentedCode(1 &lt; 2)\n</code></pre>"), html)
+        assertTrue(html.contains("<pre><code class=\"language-markdown\">```\nnested fence\n```\n</code></pre>"), html)
+        assertTrue(html.contains("<pre><code>unclosed fence at eof"), html)
+
+        val fastInlineMd = "Hard break  \nNext line\\\nThird line and \\*not italic\\* and \\[not link\\](x)"
+        val fastInlineHtml = MarkdownParser.parseMarkdownToHtml(fastInlineMd)
+        assertTrue(fastInlineHtml.contains("<br>"), fastInlineHtml)
+        assertFalse(fastInlineHtml.contains("<em>"), fastInlineHtml)
+        assertTrue(fastInlineHtml.contains("*not italic*"), fastInlineHtml)
+        assertTrue(fastInlineHtml.contains("[not link](x)"), fastInlineHtml)
+
+        val fallbackInlineMd = "Hard break  \nSee https://example.com and \\*literal\\*"
+        val fallbackInlineHtml = MarkdownParser.parseMarkdownToHtml(fallbackInlineMd)
+        assertTrue(fallbackInlineHtml.contains("<br>") || fallbackInlineHtml.contains("<br />"), fallbackInlineHtml)
+        assertFalse(fallbackInlineHtml.contains("<em>"), fallbackInlineHtml)
+        assertTrue(fallbackInlineHtml.contains("*literal*"), fallbackInlineHtml)
+    }
+
+    @Test
+    fun linksAutolinksBackpedalingAndCodeIsolation() {
+        val md = """
+            Balanced: [Wiki](https://en.wikipedia.org/wiki/Kotlin_(programming_language) "Kotlin title")
+
+            Angle dest: [Spaced](<https://example.com/a b>)
+
+            Email: <reader@example.com>
+
+            Bare punctuation: Visit https://example.com/test_(1), or https://example.com/end.
+
+            In code: `https://should-not-link.example` and `WWW.NO-LINK.COM`
+
+            ```
+            https://also-not-a-link.example
+            ```
+        """.trimIndent()
+        val html = MarkdownParser.parseMarkdownToHtml(md)
+        assertTrue(
+            html.contains("""<a href="https://en.wikipedia.org/wiki/Kotlin_(programming_language)" target="_blank" rel="noopener noreferrer">Wiki</a>"""),
+            html
+        )
+        assertTrue(
+            html.contains("""<a href="https://example.com/a%20b" target="_blank" rel="noopener noreferrer">Spaced</a>"""),
+            html
+        )
+        assertTrue(
+            html.contains("""<a href="mailto:reader@example.com" target="_blank" rel="noopener noreferrer">reader@example.com</a>"""),
+            html
+        )
+        assertTrue(
+            html.contains("""<a href="https://example.com/test_(1)" target="_blank" rel="noopener noreferrer">https://example.com/test_(1)</a>,"""),
+            html
+        )
+        assertTrue(
+            html.contains("""<a href="https://example.com/end" target="_blank" rel="noopener noreferrer">https://example.com/end</a>."""),
+            html
+        )
+        assertTrue(html.contains("<code>https://should-not-link.example</code>"), html)
+        assertTrue(html.contains("<code>WWW.NO-LINK.COM</code>"), html)
+        assertFalse(html.contains("href=\"https://should-not-link.example\""), html)
+        assertFalse(html.contains("href=\"https://also-not-a-link.example\""), html)
+    }
+
+    @Test
+    fun urlSanitizerHandlesSchemesEntitiesUnicodeControlCharsAndSurrogates() {
+        // Allowed schemes (case-insensitive)
+        assertEquals("HTTPS://EXAMPLE.COM/path", MarkdownParser.normalizeSafeLinkHref("  HTTPS://EXAMPLE.COM/path  "))
+        assertEquals("ftp://files.example.org/pub", MarkdownParser.normalizeSafeLinkHref("ftp://files.example.org/pub"))
+        assertEquals("MAILTO:hi@example.com", MarkdownParser.normalizeSafeLinkHref("MAILTO:hi@example.com"))
+
+        // Unicode percent-encoding without double-encoding existing %20
+        assertEquals(
+            "https://example.com/caf%C3%A9%20menu",
+            MarkdownParser.normalizeSafeLinkHref("https://example.com/café%20menu")
+        )
+
+        // Rejected schemes, obfuscated entities, control chars, and unpaired surrogates
+        assertNull(MarkdownParser.normalizeSafeLinkHref(null))
+        assertNull(MarkdownParser.normalizeSafeLinkHref("   "))
+        assertNull(MarkdownParser.normalizeSafeLinkHref("&#x6a;avascript:alert(1)"))
+        assertNull(MarkdownParser.normalizeSafeLinkHref("java&#x09;script:alert(1)"))
+        assertNull(MarkdownParser.normalizeSafeLinkHref("tel:+1234567890"))
+        assertNull(MarkdownParser.normalizeSafeLinkHref("blob:https://example.com/123"))
+        assertNull(MarkdownParser.normalizeSafeLinkHref("https://example.com/a\u0000b"))
+        assertNull(MarkdownParser.normalizeSafeLinkHref("https://example.com/a\u007Fb"))
+        assertNull(MarkdownParser.normalizeSafeLinkHref("https://example.com/\uD83D"))
+        assertNull(MarkdownParser.normalizeSafeLinkHref("https://example.com/\uDE00"))
+
+        // Valid astral surrogate pair encodes cleanly to 4-byte UTF-8 percent sequence
+        assertEquals(
+            "https://example.com/%F0%9F%98%80",
+            MarkdownParser.normalizeSafeLinkHref("https://example.com/\uD83D\uDE00")
+        )
+    }
+
+    @Test
+    fun smartHeadingBoundariesAndSlugFallback() {
+        // Smart heading boundary rules
+        assertFalse(MarkdownParser.isSmartHeading("ABC")) // len < 4
+        assertTrue(MarkdownParser.isSmartHeading("INTRO")) // single word >= 4 chars
+        assertFalse(MarkdownParser.isSmartHeading("A".repeat(56))) // len > 55
+        assertFalse(MarkdownParser.isSmartHeading("PLEASE READ THIS"))
+        assertFalse(MarkdownParser.isSmartHeading("WARNING HIGH VOLTAGE"))
+        assertFalse(MarkdownParser.isSmartHeading("CAUTION SLIPPERY"))
+        assertFalse(MarkdownParser.isSmartHeading("DO NOT ENTER"))
+        assertFalse(MarkdownParser.isSmartHeading("NOTICE TO READERS"))
+        assertFalse(MarkdownParser.isSmartHeading("HTML OR CSS"))
+
+        // smartHeadings = false leaves ALL-CAPS line as paragraph
+        val disabled = MarkdownParser.parseMarkdownToHtml("CHAPTER ONE OVERVIEW", smartHeadings = false)
+        assertTrue(disabled.contains("<p>CHAPTER ONE OVERVIEW</p>"), disabled)
+        assertFalse(disabled.contains("<h2"), disabled)
+
+        // Punctuation/emoji-only heading falls back to heading-<lineIndex>
+        val symHtml = MarkdownParser.parseMarkdownToHtml("# !!!\n\n## 😀🎉")
+        assertTrue(symHtml.contains("<h1 id=\"heading-0\">!!!</h1>"), symHtml)
+        assertTrue(symHtml.contains("<h2 id=\"heading-2\">😀🎉</h2>"), symHtml)
+    }
+
+    @Test
+    fun raggedTablesEscapedPipesAndFallbackStreamExhaustion() {
+        val md = """
+            | Col A | Col B |
+            | --- | --- |
+            | a \| b | `x \| y` |
+            | only one |
+            | one | two | extra |
+        """.trimIndent()
+        val html = MarkdownParser.parseMarkdownToHtml(md)
+        assertTrue(html.contains("<div class=\"table-wrap\"><table>"), html)
+        assertTrue(html.contains("a | b"), html)
+        assertTrue(html.contains("<code>x | y</code>"), html)
+        assertTrue(html.contains("only one"), html)
+
+        // Fallback stream emits once and returns null thereafter
+        val refMd = "Read [Docs][d].\n\n[d]: https://example.com/docs"
+        val stream = MarkdownParser.createChunkedMarkdownStream(refMd)
+        assertTrue(stream.usesFallback)
+        assertFalse(stream.isDone)
+        val first = stream.nextChunk()
+        assertTrue(first != null && first.isLast)
+        assertTrue(stream.isDone)
+        assertNull(stream.nextChunk())
     }
 }

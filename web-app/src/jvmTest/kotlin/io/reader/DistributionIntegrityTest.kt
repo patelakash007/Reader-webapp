@@ -98,12 +98,66 @@ class DistributionIntegrityTest {
         val html = readResource("index.html")
         val idRegex = Regex("""\bid="([^"]+)"""")
         val htmlIds = idRegex.findAll(html).map { it.groupValues[1].lowercase() }.toSet()
-        assertEquals(47, htmlIds.size, "Expected 47 static DOM IDs in index.html, found ${htmlIds.size}")
+        assertTrue(htmlIds.isNotEmpty(), "Expected static DOM IDs in index.html")
         for (id in htmlIds) {
             assertTrue(id in ReservedDomIds.ALL, "HTML id '$id' missing from ReservedDomIds.ALL")
         }
-        assertTrue("liveannouncer" in ReservedDomIds.ALL)
-        assertEquals(48, ReservedDomIds.ALL.size)
+        assertEquals(
+            htmlIds + "liveannouncer",
+            ReservedDomIds.ALL,
+            "ReservedDomIds.ALL should exactly match index.html IDs plus dynamic liveAnnouncer"
+        )
+    }
+
+    @Test
+    fun presetsThemesFontsAndSpeedStepsMaintainInvariants() {
+        val allPresets = AppConstants.LIGHT_PRESETS + AppConstants.DARK_PRESETS
+        assertTrue(AppConstants.LIGHT_PRESETS.isNotEmpty())
+        assertTrue(AppConstants.DARK_PRESETS.isNotEmpty())
+
+        val hexPattern = Regex("^#[0-9a-f]{6}$")
+        for ((theme, hex) in AppConstants.THEME_COLORS) {
+            assertTrue(hexPattern.matches(hex), "Theme '$theme' has invalid hex '$hex'")
+        }
+        assertEquals(AppConstants.VALID_FONTS, AppConstants.FONT_MAP.keys)
+        assertEquals(AppConstants.THEME_COLORS.keys, AppConstants.VALID_THEMES)
+
+        for (preset in allPresets) {
+            assertTrue(preset.name.isNotBlank(), "Preset name must not be blank")
+            assertTrue(preset.desc.isNotBlank(), "Preset '${preset.name}' description must not be blank")
+            assertTrue(preset.font in AppConstants.FONT_MAP, "Preset '${preset.name}' references unknown font '${preset.font}'")
+            assertTrue(preset.theme in AppConstants.THEME_COLORS, "Preset '${preset.name}' references unknown theme '${preset.theme}'")
+        }
+        assertEquals(allPresets.size, allPresets.map { it.name }.toSet().size, "Preset names must be unique")
+        assertEquals(AppConstants.VALID_THEMES, allPresets.map { it.theme }.toSet(), "Every valid theme must have a preset")
+
+        assertTrue(AppConstants.DEFAULT_VOICE_RATE in AppConstants.SPEED_STEPS)
+        for (i in 1 until AppConstants.SPEED_STEPS.size) {
+            assertTrue(
+                AppConstants.SPEED_STEPS[i] > AppConstants.SPEED_STEPS[i - 1],
+                "SPEED_STEPS must be strictly increasing"
+            )
+        }
+    }
+
+    @Test
+    fun serviceWorkerAppShellAssetsExistInResources() {
+        val swConfigPath = projectRoot.resolve("service-worker/src/commonMain/kotlin/io/reader/sw/ServiceWorkerConfig.kt")
+        val swConfig = Files.readString(swConfigPath)
+        val entryRe = Regex(""""(\./[^"]*)"""")
+        val entries = entryRe.findAll(swConfig).map { it.groupValues[1] }.toList()
+        assertTrue(entries.contains("./"), "APP_SHELL should contain root './'")
+        assertTrue(entries.contains("./reader-webapp.js"), "APP_SHELL should contain compiled bundle './reader-webapp.js'")
+
+        val generatedByBuild = setOf("./", "./reader-webapp.js")
+        for (entry in entries) {
+            if (entry in generatedByBuild) continue
+            val rel = entry.removePrefix("./")
+            assertTrue(
+                Files.isRegularFile(resourcesDir.resolve(rel)),
+                "ServiceWorkerConfig.APP_SHELL entry '$entry' missing from web-app/src/jsMain/resources/"
+            )
+        }
     }
 
     @Test
@@ -176,16 +230,24 @@ class DistributionIntegrityTest {
 
     @Test
     fun kotlinSourcesContainZeroPersistenceApisOrCdns() {
-        val srcRoot = projectRoot.resolve("web-app/src")
+        val mainSourceDirs = listOf(
+            projectRoot.resolve("web-app/src/commonMain"),
+            projectRoot.resolve("web-app/src/jsMain"),
+            projectRoot.resolve("service-worker/src/commonMain"),
+            projectRoot.resolve("service-worker/src/jsMain")
+        )
         val forbidden = Regex("""\b(localStorage|sessionStorage|indexedDB|document\.cookie)\b""")
         val cdnRe = Regex("(cdn(js)?|unpkg|jsdelivr)", RegexOption.IGNORE_CASE)
-        Files.walk(srcRoot).use { stream ->
-            stream.filter { Files.isRegularFile(it) && it.toString().endsWith(".kt") && !it.toString().contains("Test") }
-                .forEach { file ->
-                    val text = Files.readString(file)
-                    assertFalse(forbidden.containsMatchIn(text), "Persistence API found in $file")
-                    assertFalse(cdnRe.containsMatchIn(text), "CDN reference found in $file")
-                }
+        for (srcRoot in mainSourceDirs) {
+            if (!Files.isDirectory(srcRoot)) continue
+            Files.walk(srcRoot).use { stream ->
+                stream.filter { Files.isRegularFile(it) && it.toString().endsWith(".kt") }
+                    .forEach { file ->
+                        val text = Files.readString(file)
+                        assertFalse(forbidden.containsMatchIn(text), "Persistence API found in $file")
+                        assertFalse(cdnRe.containsMatchIn(text), "CDN reference found in $file")
+                    }
+            }
         }
     }
 }

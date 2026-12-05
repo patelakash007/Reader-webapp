@@ -19,6 +19,7 @@ internal object FastMarkdownScanner {
     private val HAS_CLOSER_AST_RE = Regex("\\S\\*")
     private val HAS_CLOSER_UND_RE = Regex("\\S_")
     private val TABLE_DELIM_CELL_RE = Regex("^:?-{1,}:?$")
+    private val EMAIL_AUTOLINK_RE = Regex("""^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$""")
 
     private fun isSpaceOrTab(code: Int): Boolean = code == 32 || code == 9
 
@@ -474,20 +475,25 @@ internal object FastMarkdownScanner {
                         noCloseAngle = true
                     } else {
                         val inner = src.substring(i + 1, closeAngle)
-                        if (!inLink && !inner.contains(' ') && !inner.contains('\n') &&
-                            UrlSanitizer.isAllowedUrlScheme(inner)
-                        ) {
-                            flushText(i)
-                            val safeHref = UrlSanitizer.normalizeSafeLinkHref(inner)
-                            if (safeHref != null) {
-                                pushLiteral("<a href=\"$safeHref\" target=\"_blank\" rel=\"noopener noreferrer\">${escapeMarkdownText(inner)}</a>")
-                            } else {
-                                pushLiteral(escapeCodeHtml(src.substring(i, closeAngle + 1)))
+                        if (!inLink && !inner.contains(' ') && !inner.contains('\n')) {
+                            val rawHref = when {
+                                UrlSanitizer.isAllowedUrlScheme(inner) -> inner
+                                inner.contains('@') && EMAIL_AUTOLINK_RE.matches(inner) -> "mailto:$inner"
+                                else -> null
                             }
-                            pushPlain(inner)
-                            i = closeAngle + 1
-                            textStart = i
-                            continue
+                            if (rawHref != null) {
+                                flushText(i)
+                                val safeHref = UrlSanitizer.normalizeSafeLinkHref(rawHref)
+                                if (safeHref != null) {
+                                    pushLiteral("<a href=\"$safeHref\" target=\"_blank\" rel=\"noopener noreferrer\">${escapeMarkdownText(inner)}</a>")
+                                } else {
+                                    pushLiteral(escapeCodeHtml(src.substring(i, closeAngle + 1)))
+                                }
+                                pushPlain(inner)
+                                i = closeAngle + 1
+                                textStart = i
+                                continue
+                            }
                         }
                         if (next in 65..90 || next in 97..122 || next == 47 || next == 33 || next == 63) {
                             flushText(i)
