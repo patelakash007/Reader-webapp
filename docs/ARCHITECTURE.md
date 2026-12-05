@@ -6,44 +6,70 @@ Reader Webapp is a local-first static Progressive Web App written in **Kotlin Mu
 
 ```mermaid
 flowchart TD
-    HTML[web-app/src/jsMain/resources/index.html] --> Main[io.reader.app.Main]
-    Main --> App[io.reader.app.App]
-    App --> DOM[io.reader.dom.AppElements]
-    App --> UI[io.reader.ui.UiController]
-    App --> Settings[io.reader.settings.SettingsController]
-    App --> Reader[io.reader.reader.ReaderController]
-    App --> TTS[io.reader.tts.BrowserTtsFacade]
-    App -.-> SW[service-worker -> sw.js]
+    HTML["web-app/src/jsMain/resources/index.html"] --> Main["io.reader.app.Main"]
+    Main --> App["io.reader.app.App"]
+    App --> DOM["io.reader.dom.AppElements / BrowserAppContext"]
+    App --> UI["io.reader.ui.UiController"]
+    App --> Settings["io.reader.settings.SettingsController"]
+    App --> Reader["io.reader.reader.ReaderController"]
+    App --> TTS["io.reader.tts.BrowserTtsFacade"]
+    App -.-> SW["service-worker (sw.js)"]
 
-    Settings --> Carousel[io.reader.settings.PresetCarouselController]
-    Reader --> Renderer[io.reader.reader.ReaderRenderer]
-    Reader --> Nav[io.reader.reader.ReaderNavigation]
-    Renderer --> MD[io.reader.markdown.MarkdownParser]
-    MD --> Fast[FastMarkdownScanner]
-    MD --> JB[JetBrainsMarkdownFallback]
-    TTS --> TTSCtrl[io.reader.tts.TtsController]
-    TTSCtrl --> TTSCore[io.reader.tts.TtsCore]
-    TTS --> Tok[io.reader.tts.DomTokenizer]
+    Settings --> Carousel["io.reader.settings.PresetCarouselController"]
+    Reader --> Renderer["io.reader.reader.ReaderRenderer"]
+    Reader --> Nav["io.reader.reader.ReaderNavigation"]
+    Renderer --> MD["io.reader.markdown.MarkdownParser"]
+    MD --> Fast["FastMarkdownScanner"]
+    MD --> JB["JetBrainsMarkdownFallback"]
+    MD --> San["UrlSanitizer / HeadingSlugifier / ReservedDomIds"]
+    TTS --> TTSCtrl["io.reader.tts.TtsController"]
+    TTSCtrl --> TTSCore["io.reader.tts.TtsCore"]
+    TTS --> Tok["io.reader.tts.DomTokenizer"]
+    TTS --> Ext["io.reader.tts.WebSpeechExternals"]
 ```
 
 ## Gradle Multi-Module Layout
 
 | Module | Targets | Responsibility |
 | --- | --- | --- |
-| `:web-app` (`commonMain`) | JVM + JS | Pure platform-independent domain logic: `io.reader.core` (constants, 20 presets, models, utilities), `io.reader.markdown` (hybrid linear-time scanner + `org.jetbrains:markdown` GFM fallback, XSS URL allowlist, heading ID allocator, 48 reserved DOM IDs), and `io.reader.tts` (`TtsCore` chunking/voice resolution/binary search + `TtsController` playback state machine) |
-| `:web-app` (`jsMain`) | JS (IR) | Thin browser adapters (`org.w3c.dom` + `kotlinx.browser` + Web Speech `external` interfaces) for UI status/focusability, settings/carousel/gestures, streaming renderer, mobile sheet navigation, DOM word tokenizer, and `App.init()` composition root |
-| `:service-worker` | JVM + JS (`webworker`) | Pure `ServiceWorkerLogic` tested on JVM/JS + `ServiceWorkerEntry` compiling to `sw.js` with atomic cache-first navigation & `APP_SHELL` caching (`reader-webapp-shell-v22`) |
-| `:e2e-tests` | JVM (JUnit 5 + Playwright) | Opaque-box Playwright E2E regression suite with an in-process JDK `HttpServer` serving `build/dist/pwa/` simultaneously at `/` and `/Reader-webapp/` |
+| `:web-app` (`commonMain`) | JVM + JS | Pure platform-independent domain logic: `io.reader.core` (`AppConstants`, 20 presets, `Models`, `CoreUtils`), `io.reader.markdown` (`FastMarkdownScanner`, `JetBrainsMarkdownFallback` via `org.jetbrains:markdown`, `UrlSanitizer`, `HeadingSlugifier`, 48 `ReservedDomIds`, `MarkdownParser`), and `io.reader.tts` (`TtsCore` chunking/voice resolution/binary search, `TtsBridges` interfaces, and `TtsController` playback state machine) |
+| `:web-app` (`jsMain`) | JS (IR) | Browser adapters (`org.w3c.dom`, `kotlinx.browser`, and `WebSpeechExternals`) for DOM lookup/state (`DomElements`), status/focusability/live announcer (`UiController`), settings/carousel/gestures (`SettingsController`, `PresetCarouselController`), streaming rendering (`ReaderRenderer`), mobile sheet focus trap (`ReaderNavigation`), lazy DOM word tokenization (`DomTokenizer`), Web Speech bridge (`BrowserTtsAdapter`), and `Main`/`App.init()` composition root |
+| `:service-worker` | JVM + JS (`webworker`) | Pure `ServiceWorkerConfig` + `ServiceWorkerLogic` tested on JVM/JS, plus `ServiceWorkerEntry` compiling to `sw.js` with atomic cache-first navigation, dual-key `/` & `/index.html` caching, explicit `RequestInit` construction, and `APP_SHELL` caching (`reader-webapp-shell-v22`) |
+| `:e2e-tests` | JVM (JUnit 5 + Playwright) | Opaque-box Playwright E2E regression suite with an in-process JDK `HttpServer` (`LocalPwaServer`) serving `build/dist/pwa/` simultaneously at `/` and `/Reader-webapp/` |
+
+## Build & Distribution Pipeline
+
+- **Root assembly (`assembleDist`):** Defined in `build.gradle.kts`, syncing `:web-app:jsBrowserDistribution` (excluding `**/*.map` and `**/*.LICENSE.txt`) and `sw.js` from `:service-worker:jsBrowserDistribution` into `build/dist/pwa/` with `DuplicatesStrategy.FAIL`.
+- **Tooling & repositories:** `settings.gradle.kts` and `build.gradle.kts` resolve dependencies from Google's Maven Central mirror and configure Kotlin/JS (`NodeJsEnvSpec` and `YarnRootEnvSpec`) with `download = false` to reuse preinstalled Node.js 22 and Yarn. `:e2e-tests` is included conditionally when `e2e-tests/build.gradle.kts` exists.
+- **Startup guard:** `io.reader.app.Main` skips auto-boot when `window.__karma__` is present or `#app` is absent, allowing `jsTest` browser suites to mount isolated DOM fixtures without double-initializing the app.
+
+## Streaming Markdown & Lazy TTS Architecture
+
+- **Hybrid Markdown parsing:** `MarkdownParser` scans inputs with `FastMarkdownScanner` (`O(n)`) unless reference-style link definitions appear outside fenced code blocks, in which case it delegates to `JetBrainsMarkdownFallback` (`org.jetbrains:markdown` GFM flavour) while applying the same heading ID allocator, image placeholder rendering, HTML escaping, and URL allowlist.
+- **Chunked streaming render (`ReaderRenderer`):**
+  - `<= 10,000` chars: rendered in a single pass.
+  - `10,001`–`30,000` chars: rendered synchronously wrapped in `.reader-chunk` containers so TTS can tokenize lazily.
+  - `> 30,000` chars (up to `1,000,000`): paints the first `6,000`-char chunk immediately, exposes a `flushRender` callback, and streams remaining `18,000`-char chunks across `requestAnimationFrame` frames within a `10 ms` per-frame budget.
+- **Lazy TTS tokenization & resilience (`DomTokenizer`, `TtsController`, `BrowserTtsAdapter`):**
+  - `DomTokenizer.createLazyChunkIndexer` indexes `.reader-chunk` text ranges on demand without mutating DOM spans until needed for highlighting or hover-ahead (`pointerover`) pre-tokenization.
+  - Hovering ahead never skips intermediate chunks and avoids redundant `O(n)` snapshot copies on already-tokenized chunks. If TTS reaches the end of currently mounted chunks during streaming, it invokes `flushRender` to materialize remaining chunks.
+  - `BrowserSpeechEngineBridge` retains a strong reference to `activeUtterance` so Chromium/WebKit do not garbage-collect active utterances mid-speech and drop `onend`/`onboundary` callbacks.
 
 ## Security, CSP & Zero-Persistence Guarantees
 
-- **Strict CSP:** `index.html` enforces `default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'`. Both webpack configs explicitly set `devtool = false` and strip eval devtool plugins so the production bundles execute cleanly under `script-src 'self'` without `'unsafe-eval'` or `'wasm-unsafe-eval'`.
-- **Markdown XSS & ReDoS Defense:** Raw HTML blocks/tags are escaped via `CoreUtils.escapeHtml`, images emit `[Image: <alt>]`, links decode HTML entities before validating against `UrlSanitizer.normalizeSafeLinkHref`, heading IDs never collide with `ReservedDomIds.ALL`, and linear-time delimiter/bracket/paren guards prevent quadratic backtracking.
+- **Strict CSP:** `index.html` enforces `default-src 'self'; script-src 'self'; style-src 'self'; font-src 'self'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'none'`. Both webpack configs (`web-app/webpack.config.d/pwa.js` and `service-worker/webpack.config.d/webworker.js`) explicitly set `devtool = false` and strip `EvalDevToolModulePlugin` / `EvalSourceMapDevToolPlugin` so production bundles execute cleanly under `script-src 'self'` without `'unsafe-eval'` or `'wasm-unsafe-eval'`.
+- **Markdown XSS & ReDoS Defense:** Raw HTML blocks/tags are escaped via `CoreUtils.escapeHtml`, images emit `[Image: <alt>]`, links decode HTML entities before validating against `UrlSanitizer.normalizeSafeLinkHref` (rejecting non-allowlisted schemes, protocol-relative `//`, control chars, and unpaired surrogates), angle-bracket autolinks require explicit allowlisted schemes (`isAllowedUrlScheme`), nested `<a>` tags are prevented, heading IDs never collide with `ReservedDomIds.ALL` (47 static `index.html` IDs + dynamic `liveAnnouncer`), and linear-time delimiter/bracket/paren guards prevent quadratic backtracking.
 - **Zero Persistence:** No `localStorage`, `sessionStorage`, IndexedDB, or cookie APIs are used anywhere in the application (verified statically in `DistributionIntegrityTest` and dynamically in `ReaderAppE2eTest`).
-- **Subpath Portability:** All static asset paths and Service Worker registrations are `./`-relative and webpack sets `publicPath = 'auto'`, ensuring identical behavior at `/` and `/Reader-webapp/`.
+- **Subpath Portability & Atomic SW Caching:** All static asset paths and Service Worker registrations (`./sw.js` with `updateViaCache: 'none'`) are `./`-relative, webpack sets `publicPath = 'auto'`, and `ServiceWorkerLogic` serves canonical navigations and `APP_SHELL` assets atomically cache-first without poisoning the cache on non-ok responses or crashing on Cache Storage failures.
 
 ## Verification Layers
 
-1. **JVM unit, regression, stress & integrity (`:web-app:jvmTest`, `:service-worker:jvmTest`):** Core utilities, hybrid Markdown/GFM/XSS/ReDoS tests, 5,000-heading & 150,000-word lookup benchmarks, TTS state machine tests, Service Worker logic tests, and `DistributionIntegrityTest` (CSP, no CDNs, 48 reserved DOM IDs, range input alignment, WCAG AA `>= 4.5:1` contrast across all 20 themes, zero persistence APIs).
-2. **Kotlin/JS headless Chrome Karma tests (`:web-app:jsBrowserTest`, `:service-worker:jsBrowserTest`):** Runs the shared `commonTest` suites inside real Chromium.
-3. **Opaque-box Playwright E2E suite (`:e2e-tests:test`):** Tests the assembled `build/dist/pwa/` bundle end-to-end across desktop (`1365x900`) and mobile (`390x844`) viewports, mocked Web Speech API modes (`NORMAL`, `SYNC_ERROR`, `UNSUPPORTED`), and real offline Service Worker reloads at both `/` and `/Reader-webapp/`.
+1. **JVM unit, regression, stress & integrity (`:web-app:jvmTest`, `:service-worker:jvmTest`):**
+   - `UtilsTest`, `MarkdownParserTest` (hybrid scanner/fallback, GFM tables/task lists, bare & angle-bracket URL/email autolinks, XSS/ReDoS, 5,000 duplicate headings benchmark), `TtsCoreAndControllerTest` (chunking, surrogate pairs, 150,000-word lookup benchmark, voice polling/timeout, boundary vs. estimate timer, stale generation guards, desktop keep-alive, mobile pause/resume, visibility/pagehide recovery, lazy `flushRender`), and `ServiceWorkerLogicTest` (versioned install/activate, atomic cache-first, dual-key navigation mirroring, cache-storage failure recovery, non-ok cache protection, non-GET/cross-origin pass-through, subpath scope).
+   - `DistributionIntegrityTest`: verifies required static resources, strict CSP, zero CDN references across resources and Kotlin main sources, exact 48 `ReservedDomIds.ALL` parity with `index.html` + `liveAnnouncer`, `AppConstants` presets/themes/fonts/speed-step invariants, `ServiceWorkerConfig.APP_SHELL` sync with `web-app/src/jsMain/resources/`, range input `min`/`max`/`step`/`value` alignment, WCAG AA (`>= 4.5:1`) contrast and CSS hygiene across all 20 themes, and zero persistence APIs.
+2. **Kotlin/JS headless Chrome Karma tests (`:web-app:jsBrowserTest`, `:service-worker:jsBrowserTest`):**
+   - Runs all shared `commonTest` suites inside real headless Chromium **plus** browser-specific DOM suites in `web-app/src/jsTest/`: `DomTokenizerTest` (word wrapping, `<script>`/`<style>` exclusion, re-tokenization idempotency, lazy chunk indexer parity with full DOM tokenization) and `UiControllerTest` (single status banner routing across views, focusability save/restore, loader, and `#liveAnnouncer` reuse).
+3. **Opaque-box Playwright E2E suite (`:e2e-tests:test`):**
+   - Exercises the assembled `build/dist/pwa/` bundle end-to-end across desktop (`1365x900`) and mobile (`390x844`) viewports, mocked Web Speech API modes (`NORMAL`, `NO_BOUNDARY`, `SYNC_ERROR`, `UNSUPPORTED`), click-to-speak & link isolation, mid-playback voice switching, dynamic `voiceschanged`, async `synthesis-failed` recovery, global preset shortcuts & form-control isolation, mobile bottom sheet focus trap & dismissal paths, and real offline Service Worker reloads, cache-miss refills, and non-canonical 404 responses at both `/` and `/Reader-webapp/`.
+4. **CI Gate (`.github/workflows/quality-checks.yml`):**
+   - Runs static CSP & no-CDN checks across `commonMain` and `jsMain` sources, builds `assembleDist`, verifies all 9 required files in `build/dist/pwa/`, and runs all JVM, Karma JS browser, and Playwright E2E suites on `ubuntu-24.04`.
