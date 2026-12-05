@@ -278,22 +278,33 @@ class MarkdownParserTest {
         assertTrue(html.contains("<pre><code class=\"language-markdown\">```\nnested fence\n```\n</code></pre>"), html)
         assertTrue(html.contains("<pre><code>unclosed fence at eof"), html)
 
-        val inlineMd = "Hard break  \nNext line\\\nThird line and \\*not italic\\* and \\[not link\\](https://example.com)"
-        val inlineHtml = MarkdownParser.parseMarkdownToHtml(inlineMd)
-        assertTrue(inlineHtml.contains("<br>"), inlineHtml)
-        assertFalse(inlineHtml.contains("<em>"), inlineHtml)
-        assertTrue(inlineHtml.contains("*not italic*"), inlineHtml)
-        assertTrue(inlineHtml.contains("[not link]"), inlineHtml)
+        val fastInlineMd = "Hard break  \nNext line\\\nThird line and \\*not italic\\* and \\[not link\\](x)"
+        val fastInlineHtml = MarkdownParser.parseMarkdownToHtml(fastInlineMd)
+        assertTrue(fastInlineHtml.contains("<br>"), fastInlineHtml)
+        assertFalse(fastInlineHtml.contains("<em>"), fastInlineHtml)
+        assertTrue(fastInlineHtml.contains("*not italic*"), fastInlineHtml)
+        assertTrue(fastInlineHtml.contains("[not link](x)"), fastInlineHtml)
+
+        val fallbackInlineMd = "Hard break  \nSee https://example.com and \\*literal\\*"
+        val fallbackInlineHtml = MarkdownParser.parseMarkdownToHtml(fallbackInlineMd)
+        assertTrue(fallbackInlineHtml.contains("<br>") || fallbackInlineHtml.contains("<br />"), fallbackInlineHtml)
+        assertFalse(fallbackInlineHtml.contains("<em>"), fallbackInlineHtml)
+        assertTrue(fallbackInlineHtml.contains("*literal*"), fallbackInlineHtml)
     }
 
     @Test
     fun linksAutolinksBackpedalingAndCodeIsolation() {
         val md = """
             Balanced: [Wiki](https://en.wikipedia.org/wiki/Kotlin_(programming_language) "Kotlin title")
+
             Angle dest: [Spaced](<https://example.com/a b>)
+
             Email: <reader@example.com>
+
             Bare punctuation: Visit https://example.com/test_(1), or https://example.com/end.
+
             In code: `https://should-not-link.example` and `WWW.NO-LINK.COM`
+
             ```
             https://also-not-a-link.example
             ```
@@ -386,7 +397,7 @@ class MarkdownParserTest {
         val md = """
             | Col A | Col B |
             | --- | --- |
-            | a \| b | `x | y` |
+            | a \| b | `x \| y` |
             | only one |
             | one | two | extra |
         """.trimIndent()
