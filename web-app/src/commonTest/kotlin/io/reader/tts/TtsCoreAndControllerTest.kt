@@ -136,7 +136,7 @@ class TtsCoreAndControllerTest {
         var lastHighlighted = -1
         var lastUiState = AppConstants.STATE_IDLE
         var rateValue = "1.0"
-        var selectedVoiceValue = "us-1"
+        var voiceSelection = "us-1"
         var hasContent = true
         var voiceUiUpdates = 0
         var lastUpdatedVoices: List<VoiceInfo> = emptyList()
@@ -203,9 +203,9 @@ class TtsCoreAndControllerTest {
             voiceUiUpdates += 1
             lastUpdatedVoices = voices
             lastSelectedVoiceUi = selectedValue
-            if (selectedValue.isNotEmpty()) selectedVoiceValue = selectedValue
+            if (selectedValue.isNotEmpty()) voiceSelection = selectedValue
         }
-        override fun getSelectedVoiceValue(): String = selectedVoiceValue
+        override fun getSelectedVoiceValue(): String = voiceSelection
         override fun getVoiceRateValue(): String = rateValue
         override fun setVoiceRateUi(rate: Double, label: String) { rateValue = rate.toString() }
         override fun getUserLanguage(): String = "en-US"
@@ -487,7 +487,7 @@ class TtsCoreAndControllerTest {
         assertEquals(AppConstants.STATE_PLAYING, ctrl.state)
 
         // Voice change while playing restarts with newly selected voice
-        dom.selectedVoiceValue = "gb-1"
+        dom.voiceSelection = "gb-1"
         ctrl.selectVoice()
         assertEquals("gb-1", speech.spokenVoices.last()?.voiceURI)
 
