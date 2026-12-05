@@ -346,4 +346,80 @@ class ServiceWorkerLogicTest {
         fetchLogic.handleAppShell(SwRequestInfo("https://reader.example.test/style.css")) { cssResp = it }
         assertEquals("network-css", (cssResp as FakeResponse).body)
     }
+
+    @Test
+    fun nonGetAndCrossOriginRequestsPassThrough() {
+        val env = FakeSwEnv()
+        val logic = ServiceWorkerLogic(env)
+
+        assertEquals(
+            FetchStrategy.PASSTHROUGH,
+            logic.classifyFetch(SwRequestInfo("https://reader.example.test/style.css", method = "POST"))
+        )
+        assertEquals(
+            FetchStrategy.PASSTHROUGH,
+            logic.classifyFetch(SwRequestInfo("https://reader.example.test/style.css", method = "HEAD"))
+        )
+        assertEquals(
+            FetchStrategy.PASSTHROUGH,
+            logic.classifyFetch(SwRequestInfo("https://evil.example/style.css", method = "GET"))
+        )
+        assertEquals(
+            FetchStrategy.PASSTHROUGH,
+            logic.classifyFetch(SwRequestInfo("https://evil.example/", method = "GET", mode = "navigate"))
+        )
+    }
+
+    @Test
+    fun indexHtmlQueryMirroringNonOkResponsesNeverPoisonCacheAndInstallFailsCleanly() {
+        // Canonical index.html?q=1#frag mirrors to both root and index keys
+        val env = FakeSwEnv()
+        val logic = ServiceWorkerLogic(env)
+        env.queueOk("fresh-index")
+        var navResp: SwResponseHandle? = null
+        logic.handleNavigation(SwRequestInfo("https://reader.example.test/index.html?v=2#top", mode = "navigate")) {
+            navResp = it
+        }
+        assertEquals("fresh-index", (navResp as FakeResponse).body)
+        val cache = env.caches[ServiceWorkerConfig.CACHE_NAME]!!
+        assertEquals("fresh-index", (cache.entries["https://reader.example.test/"] as FakeResponse).body)
+        assertEquals("fresh-index", (cache.entries["https://reader.example.test/index.html"] as FakeResponse).body)
+
+        // Non-ok 500 response on app-shell or canonical navigation miss must NOT poison cache
+        val errEnv = FakeSwEnv()
+        val errLogic = ServiceWorkerLogic(errEnv)
+        errEnv.queueResponse(FakeResponse("server-error", ok = false, status = 500))
+        var errShell: SwResponseHandle? = null
+        errLogic.handleAppShell(SwRequestInfo("https://reader.example.test/style.css")) { errShell = it }
+        assertEquals(500, errShell!!.status)
+        assertFalse("https://reader.example.test/style.css" in errEnv.caches[ServiceWorkerConfig.CACHE_NAME]!!.entries)
+
+        errEnv.queueResponse(FakeResponse("bad-gateway", ok = false, status = 502))
+        var errNav: SwResponseHandle? = null
+        errLogic.handleNavigation(SwRequestInfo("https://reader.example.test/", mode = "navigate")) { errNav = it }
+        assertEquals(502, errNav!!.status)
+        assertTrue(errEnv.caches[ServiceWorkerConfig.CACHE_NAME]!!.entries.isEmpty())
+
+        // Install aborts without skipWaiting if any precache response is non-ok
+        val failInstallEnv = FakeSwEnv()
+        failInstallEnv.queueOk("ok-1")
+        failInstallEnv.queueResponse(FakeResponse("not-found", ok = false, status = 404))
+        var installError: Throwable? = null
+        var installDone = false
+        ServiceWorkerLogic(failInstallEnv).handleInstall(
+            onDone = { installDone = true },
+            onError = { installError = it }
+        )
+        assertFalse(installDone)
+        assertNotNull(installError)
+        assertEquals(0, failInstallEnv.skipWaitingCalls)
+
+        // Activate with zero stale caches still claims clients cleanly
+        val cleanEnv = FakeSwEnv()
+        cleanEnv.caches[ServiceWorkerConfig.CACHE_NAME] = FakeCache { Result.failure(RuntimeException()) }
+        var cleanActivated = false
+        ServiceWorkerLogic(cleanEnv).handleActivate { cleanActivated = true }
+        assertTrue(cleanActivated)
+        assertEquals(1, cleanEnv.claimClientsCalls)
+    }
 }

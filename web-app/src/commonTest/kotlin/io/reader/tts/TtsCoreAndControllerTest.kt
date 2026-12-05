@@ -106,17 +106,24 @@ class TtsCoreAndControllerTest {
         var voiceList: List<VoiceInfo> = listOf(VoiceInfo("US", "en-US", "us-1", true))
         var throwOnSpeak: Throwable? = null
         val spoken = ArrayList<String>()
+        val spokenRates = ArrayList<Double>()
+        val spokenVoices = ArrayList<VoiceInfo?>()
         var lastCallbacks: SpeechUtteranceCallbacks? = null
+        var onVoicesChangedCallback: (() -> Unit)? = null
         var cancelCalls = 0
         var pauseCalls = 0
         var resumeCalls = 0
 
         override fun getVoices(): List<VoiceInfo> = voiceList
-        override fun setOnVoicesChanged(callback: () -> Unit) = Unit
+        override fun setOnVoicesChanged(callback: () -> Unit) {
+            onVoicesChangedCallback = callback
+        }
         override fun speak(text: String, voice: VoiceInfo?, rate: Double, callbacks: SpeechUtteranceCallbacks) {
             throwOnSpeak?.let { throw it }
             isSpeaking = true
             spoken.add(text)
+            spokenRates.add(rate)
+            spokenVoices.add(voice)
             lastCallbacks = callbacks
         }
         override fun pause() { pauseCalls += 1 }
@@ -129,6 +136,12 @@ class TtsCoreAndControllerTest {
         var lastHighlighted = -1
         var lastUiState = AppConstants.STATE_IDLE
         var rateValue = "1.0"
+        var selectedVoiceValue = "us-1"
+        var hasContent = true
+        var voiceUiUpdates = 0
+        var lastUpdatedVoices: List<VoiceInfo> = emptyList()
+        var lastSelectedVoiceUi = ""
+        var clearTokenizationCalls = 0
         var lazyChunks = ArrayList<LazyIndexedChunk>()
         var lazyMode = false
         var allLazyTexts = listOf<String>()
@@ -145,7 +158,7 @@ class TtsCoreAndControllerTest {
             }
         }
 
-        override fun hasReaderContent(): Boolean = true
+        override fun hasReaderContent(): Boolean = hasContent
         override fun prepareTokenization(targetWordIndex: Int, flushRender: (() -> Unit)?): TokenizationSnapshot {
             if (lazyMode) {
                 lazyChunks.clear()
@@ -184,10 +197,15 @@ class TtsCoreAndControllerTest {
         override fun findWordIndexAtPoint(chunkElement: Any?, clientX: Double, clientY: Double): Int? = 0
         override fun highlightWord(wordIndex: Int, prevWordIndex: Int) { lastHighlighted = wordIndex }
         override fun clearHighlight(prevWordIndex: Int) { lastHighlighted = -1 }
-        override fun clearTokenization() = Unit
+        override fun clearTokenization() { clearTokenizationCalls += 1 }
         override fun updatePlaybackUi(state: String, isListenOpen: Boolean) { lastUiState = state }
-        override fun updateVoicesUi(voices: List<VoiceInfo>, selectedValue: String) = Unit
-        override fun getSelectedVoiceValue(): String = "us-1"
+        override fun updateVoicesUi(voices: List<VoiceInfo>, selectedValue: String) {
+            voiceUiUpdates += 1
+            lastUpdatedVoices = voices
+            lastSelectedVoiceUi = selectedValue
+            if (selectedValue.isNotEmpty()) selectedVoiceValue = selectedValue
+        }
+        override fun getSelectedVoiceValue(): String = selectedVoiceValue
         override fun getVoiceRateValue(): String = rateValue
         override fun setVoiceRateUi(rate: Double, label: String) { rateValue = rate.toString() }
         override fun getUserLanguage(): String = "en-US"
@@ -269,5 +287,306 @@ class TtsCoreAndControllerTest {
         val timeoutFn = sched.timeouts.values.first().second
         timeoutFn()
         assertTrue(session.speechCanceledWhileHidden)
+    }
+
+    @Test
+    fun chunkTextClauseWhitespaceHardSplitAndOffsets() {
+        assertEquals(emptyList(), TtsCore.chunkText(""))
+
+        // Short text stays in single chunk with baseOffset applied
+        val shortChunks = TtsCore.chunkText("Short sentence.", baseOffset = 50, targetLen = 190)
+        assertEquals(1, shortChunks.size)
+        assertEquals(TextChunk("Short sentence.", 50, 65), shortChunks[0])
+
+        // Clause boundary split (comma >= start + 80, no sentence terminator)
+        val clauseText = "a".repeat(95) + ", " + "b".repeat(120)
+        val clauseChunks = TtsCore.chunkText(clauseText, baseOffset = 10, targetLen = 190)
+        assertEquals(2, clauseChunks.size)
+        assertEquals("a".repeat(95) + ",", clauseChunks[0].text)
+        assertEquals(10, clauseChunks[0].startOffset)
+        assertEquals(10 + 96, clauseChunks[0].endOffset)
+        assertEquals("b".repeat(120), clauseChunks[1].text)
+        assertEquals(10 + 97, clauseChunks[1].startOffset)
+
+        // Whitespace fallback when no sentence or clause boundary exists
+        val wsText = "word ".repeat(50).trim()
+        val wsChunks = TtsCore.chunkText(wsText, targetLen = 100)
+        assertTrue(wsChunks.size >= 3)
+        for (c in wsChunks) {
+            assertTrue(c.text.length <= 100, "Chunk exceeded targetLen: ${c.text.length}")
+            assertFalse(c.text.startsWith(" "), "Chunk should not start with leading space")
+        }
+
+        // Hard split on unbroken token longer than targetLen
+        val unbroken = "x".repeat(250)
+        val hardChunks = TtsCore.chunkText(unbroken, targetLen = 100)
+        assertEquals(listOf(100, 100, 50), hardChunks.map { it.text.length })
+        assertEquals(unbroken, hardChunks.joinToString("") { it.text })
+    }
+
+    @Test
+    fun wordIndexLookupAndVoiceResolutionEdgeCases() {
+        assertEquals(-1, TtsCore.findWordIndexByChar(emptyList(), 0))
+        assertEquals(-1, TtsCore.findFirstWordEndingAfter(emptyList(), 0))
+
+        val words = listOf(
+            WordSpanRange(2, 5, 0),   // [2, 5)
+            WordSpanRange(7, 11, 1),  // [7, 11)
+            WordSpanRange(15, 19, 2)  // [15, 19)
+        )
+        // Before first word
+        assertEquals(-1, TtsCore.findWordIndexByChar(words, 0))
+        assertEquals(-1, TtsCore.findWordIndexByChar(words, 1))
+        // Gap between words resolves to preceding word
+        assertEquals(0, TtsCore.findWordIndexByChar(words, 6))
+        // Hint fast path (same word & next word) and backward jump miss
+        assertEquals(1, TtsCore.findWordIndexByChar(words, 8, hintIndex = 1))
+        assertEquals(2, TtsCore.findWordIndexByChar(words, 16, hintIndex = 1))
+        assertEquals(0, TtsCore.findWordIndexByChar(words, 3, hintIndex = 2))
+        // Past last word returns last word
+        assertEquals(2, TtsCore.findWordIndexByChar(words, 50))
+
+        // findFirstWordEndingAfter boundaries
+        assertEquals(0, TtsCore.findFirstWordEndingAfter(words, 0))
+        assertEquals(0, TtsCore.findFirstWordEndingAfter(words, 4))
+        assertEquals(1, TtsCore.findFirstWordEndingAfter(words, 5))
+        assertEquals(2, TtsCore.findFirstWordEndingAfter(words, 11))
+        assertEquals(-1, TtsCore.findFirstWordEndingAfter(words, 19))
+
+        // resolveVoiceIndex fallbacks
+        assertEquals(-1, TtsCore.resolveVoiceIndex(emptyList(), "any", "en-US"))
+        val voices = listOf(
+            VoiceInfo("DE", "de-DE", "de-1", false),
+            VoiceInfo("JP", "ja-JP", "ja-1", true),
+            VoiceInfo("FR", "fr-FR", "fr-1", false)
+        )
+        assertEquals(2, TtsCore.resolveVoiceIndex(voices, "2", "en-US"))
+        assertEquals(0, TtsCore.resolveVoiceIndex(voices, "", "de-AT")) // language family match
+        assertEquals(1, TtsCore.resolveVoiceIndex(voices, "", "es-ES")) // isDefault fallback
+        val noDefaults = voices.map { it.copy(isDefault = false) }
+        assertEquals(0, TtsCore.resolveVoiceIndex(noDefaults, "", "es-ES")) // index 0 fallback
+
+        // Intermediate speed steps and formatting
+        assertEquals(1.2, TtsCore.nextSpeedStep(1.1))
+        assertEquals(1.5, TtsCore.nextSpeedStep(1.45))
+        assertEquals(0.8, TtsCore.nextSpeedStep(2.5))
+        assertEquals("1.0x", TtsCore.formatRateLabel(1.0))
+        assertEquals("2.0x", TtsCore.formatRateLabel(1.99))
+    }
+
+    @Test
+    fun voicePollingDeduplicationAndTimeoutStop() {
+        val ui = FakeUi()
+        val sched = FakeScheduler()
+        val speech = FakeSpeech().apply { voiceList = emptyList() }
+        val dom = FakeDom("Hello world")
+        val ctrl = TtsController(TtsSessionState(), ui, dom, speech, sched) { null }
+
+        ctrl.initVoices()
+        assertEquals(1, sched.intervals.size, "Should schedule voice polling interval when voices initially empty")
+        assertEquals(0, dom.voiceUiUpdates)
+
+        // Voices arrive asynchronously during polling
+        speech.voiceList = listOf(
+            VoiceInfo("Beta", "fr-FR", "fr-1", false),
+            VoiceInfo("Alpha", "en-US", "us-1", true)
+        )
+        val pollTick = sched.intervals.values.first().second
+        pollTick()
+        assertEquals(1, dom.voiceUiUpdates)
+        assertEquals(0, sched.intervals.size, "Polling should stop once voices arrive")
+
+        // Calling populateVoices again with identical voices must not re-render UI
+        ctrl.populateVoices()
+        assertEquals(1, dom.voiceUiUpdates)
+
+        // Timeout test: when voices never arrive, polling stops after VOICE_POLL_TIMEOUT
+        val sched2 = FakeScheduler()
+        val speech2 = FakeSpeech().apply { voiceList = emptyList() }
+        val ctrl2 = TtsController(TtsSessionState(), FakeUi(), FakeDom("Hello"), speech2, sched2) { null }
+        ctrl2.initVoices()
+        assertEquals(1, sched2.intervals.size)
+        val poll2 = sched2.intervals.values.first().second
+        repeat(AppConstants.VOICE_POLL_TIMEOUT / AppConstants.VOICE_POLL_MS) {
+            if (sched2.intervals.isNotEmpty()) poll2()
+        }
+        assertEquals(0, sched2.intervals.size, "Voice polling must stop after timeout")
+    }
+
+    @Test
+    fun boundaryCancelsEstimateTimerAndStaleCallbacksAreIgnored() {
+        val ui = FakeUi()
+        val sched = FakeScheduler()
+        val speech = FakeSpeech()
+        val dom = FakeDom("One two three four five six")
+        val session = TtsSessionState(isMobile = true) // disable keepAlive to isolate estimateTimer
+        val ctrl = TtsController(session, ui, dom, speech, sched) { null }
+
+        ctrl.startSpeech(0)
+        val firstCallbacks = speech.lastCallbacks!!
+        firstCallbacks.onStart()
+        assertEquals(1, sched.intervals.size, "Estimate timer should start on onStart when no boundary yet")
+        assertEquals(0, dom.lastHighlighted)
+
+        // Advance estimate timer enough ticks to estimate word movement (180 wpm at 1.0x = 3 words/sec -> 400ms >= 1 word)
+        val estimateTick = sched.intervals.values.first().second
+        repeat(4) { estimateTick() }
+        assertTrue(dom.lastHighlighted >= 1, "Estimate timer should advance highlight, got ${dom.lastHighlighted}")
+
+        // Non-word boundary and negative charIndex must be ignored
+        firstCallbacks.onBoundary("sentence", 14)
+        firstCallbacks.onBoundary("word", -5)
+        assertFalse(session.chunkHasBoundary)
+        assertEquals(1, sched.intervals.size)
+
+        // Real word boundary stops estimate timer and highlights exact word
+        firstCallbacks.onBoundary("word", 14) // "four" starts at index 14
+        assertTrue(session.chunkHasBoundary)
+        assertEquals(0, sched.intervals.size, "Word boundary must cancel estimate timer")
+        assertEquals(3, dom.lastHighlighted)
+
+        // Restarting bumps speechGeneration; stale callbacks from first utterance must be ignored
+        ctrl.startSpeech(0)
+        assertEquals(AppConstants.STATE_PLAYING, ctrl.state)
+        firstCallbacks.onEnd()
+        firstCallbacks.onError("synthesis-failed")
+        assertEquals(AppConstants.STATE_PLAYING, ctrl.state, "Stale callbacks must not affect new generation")
+        assertTrue(ui.statuses.isEmpty(), "Stale error callback must not display status banner")
+    }
+
+    @Test
+    fun asyncErrorsMobilePauseVisibilityKeepAliveAndSpeedVoiceChanges() {
+        val ui = FakeUi()
+        val sched = FakeScheduler()
+        val speech = FakeSpeech().apply {
+            voiceList = listOf(
+                VoiceInfo("US", "en-US", "us-1", true),
+                VoiceInfo("UK", "en-GB", "gb-1", false)
+            )
+        }
+        val dom = FakeDom("Alpha beta gamma delta")
+        val session = TtsSessionState(isMobile = false)
+        val ctrl = TtsController(session, ui, dom, speech, sched) { null }
+        ctrl.initVoices()
+
+        // togglePlayPause cycles idle -> playing -> paused -> playing
+        ctrl.togglePlayPause()
+        assertEquals(AppConstants.STATE_PLAYING, ctrl.state)
+        assertEquals(1, sched.intervals.size, "Desktop playback should start keep-alive interval")
+
+        // Keep-alive interval pauses and resumes synth while speaking
+        val keepAlive = sched.intervals.values.first().second
+        keepAlive()
+        assertEquals(1, speech.pauseCalls)
+        assertEquals(1, speech.resumeCalls)
+
+        // Speed change while playing restarts speech with new rate
+        val nextRate = ctrl.cycleVoiceSpeed()
+        assertEquals(1.2, nextRate)
+        assertEquals(1.2, speech.spokenRates.last())
+        assertEquals(AppConstants.STATE_PLAYING, ctrl.state)
+
+        // Voice change while playing restarts with newly selected voice
+        dom.selectedVoiceValue = "gb-1"
+        ctrl.selectVoice()
+        assertEquals("gb-1", speech.spokenVoices.last()?.voiceURI)
+
+        // Visibility hidden while playing pauses and marks visibilityInterrupted -> resume restarts instead of synth.resume()
+        val speaksBeforeHide = speech.spoken.size
+        val resumesBeforeHide = speech.resumeCalls
+        ctrl.onVisibilityChange(hidden = true)
+        assertEquals(AppConstants.STATE_PAUSED, ctrl.state)
+        assertTrue(session.visibilityInterrupted)
+        ctrl.resumeTTS()
+        assertEquals(speaksBeforeHide + 1, speech.spoken.size)
+        assertEquals(resumesBeforeHide, speech.resumeCalls)
+
+        // pagehide schedules cancel timeout; pageshow cancels it before it fires
+        ctrl.onPageHide()
+        assertEquals(1, sched.timeouts.size)
+        ctrl.onPageShow()
+        assertEquals(0, sched.timeouts.size)
+
+        // Async error codes: interrupted while playing stops without error banner
+        ctrl.resumeTTS()
+        speech.lastCallbacks!!.onError("interrupted")
+        assertEquals(AppConstants.STATE_IDLE, ctrl.state)
+        assertTrue(ui.statuses.isEmpty())
+
+        // synthesis-failed shows unexpected stop error banner
+        ctrl.startSpeech(0)
+        speech.lastCallbacks!!.onError("synthesis-failed")
+        assertEquals(AppConstants.STATE_IDLE, ctrl.state)
+        assertTrue(ui.statuses.any { it.second == "error" && it.first.contains("unexpectedly", ignoreCase = true) })
+
+        // Mobile pause cancels synth instead of pausing and does not start keep-alive timer
+        val mSched = FakeScheduler()
+        val mSpeech = FakeSpeech()
+        val mSession = TtsSessionState(isMobile = true)
+        val mCtrl = TtsController(mSession, FakeUi(), FakeDom("Mobile test words"), mSpeech, mSched) { null }
+        mCtrl.startSpeech(0)
+        assertEquals(0, mSched.intervals.size, "Mobile should not schedule keep-alive interval")
+        val cancelsBefore = mSpeech.cancelCalls
+        mCtrl.pauseTTS()
+        assertEquals(AppConstants.STATE_PAUSED, mCtrl.state)
+        assertEquals(0, mSpeech.pauseCalls)
+        assertEquals(cancelsBefore + 1, mSpeech.cancelCalls)
+
+        // Resume on mobile restarts from word
+        val speaksBeforeResume = mSpeech.spoken.size
+        mCtrl.resumeTTS()
+        assertEquals(speaksBeforeResume + 1, mSpeech.spoken.size)
+
+        // invalidateTokenization stops playback and resets tokenization
+        mCtrl.invalidateTokenization()
+        assertEquals(AppConstants.STATE_IDLE, mCtrl.state)
+        assertTrue(mCtrl.getWordMeta().isEmpty())
+        assertTrue(mCtrl.getChunks().isEmpty())
+    }
+
+    @Test
+    fun unsupportedBrowserAndEmptyContentAndLazyFlush() {
+        val ui = FakeUi()
+        val unsupportedCtrl = TtsController(
+            TtsSessionState(),
+            ui,
+            FakeDom("Hello"),
+            FakeSpeech(isSupported = false),
+            FakeScheduler()
+        ) { null }
+        unsupportedCtrl.togglePlayPause()
+        assertEquals(AppConstants.STATE_IDLE, unsupportedCtrl.state)
+        assertTrue(ui.statuses.any { it.second == "error" && it.first.contains("not supported", ignoreCase = true) })
+
+        val uiEmpty = FakeUi()
+        val emptyCtrl = TtsController(
+            TtsSessionState(),
+            uiEmpty,
+            FakeDom(""),
+            FakeSpeech(),
+            FakeScheduler()
+        ) { null }
+        emptyCtrl.startSpeech(0)
+        assertEquals(AppConstants.STATE_IDLE, emptyCtrl.state)
+        assertTrue(uiEmpty.statuses.any { it.second == "info" && it.first.contains("No text content", ignoreCase = true) })
+
+        // Lazy mode invokes flushRender when reaching end of currently available chunks
+        var flushed = false
+        val lazyDom = FakeDom("First chunk second chunk").apply {
+            lazyMode = true
+            allLazyTexts = listOf("First chunk ")
+        }
+        val lazySpeech = FakeSpeech()
+        val lazyCtrl = TtsController(TtsSessionState(), FakeUi(), lazyDom, lazySpeech, FakeScheduler()) {
+            {
+                flushed = true
+                lazyDom.allLazyTexts = listOf("First chunk ", "second chunk")
+            }
+        }
+        lazyCtrl.startSpeech(0)
+        assertEquals(listOf("First chunk "), lazySpeech.spoken)
+        lazySpeech.lastCallbacks!!.onEnd()
+        assertTrue(flushed, "Expected lazy TTS to invoke flushRender when more streamed chunks may exist")
+        assertEquals(listOf("First chunk ", "second chunk"), lazySpeech.spoken)
     }
 }
