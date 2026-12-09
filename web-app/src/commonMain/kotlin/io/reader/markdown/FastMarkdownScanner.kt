@@ -23,6 +23,17 @@ internal object FastMarkdownScanner {
 
     private fun isSpaceOrTab(code: Int): Boolean = code == 32 || code == 9
 
+    private fun isAsciiLetter(code: Int): Boolean = code in 65..90 || code in 97..122
+
+    private fun isTagNameChar(code: Int): Boolean = isAsciiLetter(code) || code in 48..57 || code == 45
+
+    private fun isHtmlTagWs(code: Int): Boolean = code == 32 || code == 9 || code == 10
+
+    private fun isAttrNameStart(code: Int): Boolean = isAsciiLetter(code) || code == 95 || code == 58
+
+    private fun isAttrNameChar(code: Int): Boolean =
+        isAttrNameStart(code) || code in 48..57 || code == 46 || code == 45
+
     private fun isWsChar(code: Int): Boolean =
         code == 32 || code == 9 || code == 10 || code == 13 || code == 12 || code == 160
 
@@ -324,6 +335,11 @@ internal object FastMarkdownScanner {
         var checkedAstCloser = 0
         var checkedUndCloser = 0
         var noCloseAngle = false
+        var noCloseComment = false
+        var noClosePi = false
+        var noCloseCdata = false
+        var noCloseSingleQuote = false
+        var noCloseDoubleQuote = false
         var failedTickCounts: HashSet<Int>? = null
         var failedTildeMask = 0
         var lastLinkSep = -2
@@ -378,6 +394,100 @@ internal object FastMarkdownScanner {
                 dOpenTags = ArrayList()
                 dCloseTags = ArrayList()
             }
+        }
+
+        fun matchInlineHtmlTagEnd(start: Int, closeAngle: Int): Int {
+            if (start + 2 >= len) return -1
+            val next = src[start + 1].code
+            if (next == 47) { // '/' closing tag
+                var p = start + 2
+                if (!isAsciiLetter(src[p].code)) return -1
+                p += 1
+                while (p < len && isTagNameChar(src[p].code)) p += 1
+                while (p < len && isHtmlTagWs(src[p].code)) p += 1
+                return if (p < len && src[p] == '>') p else -1
+            }
+            if (next == 33) { // '!' comment, CDATA, or declaration
+                if (src.startsWith("<!--", start)) {
+                    if (noCloseComment) return -1
+                    val end = src.indexOf("-->", start + 4)
+                    if (end == -1) {
+                        noCloseComment = true
+                        return -1
+                    }
+                    return end + 2
+                }
+                if (src.startsWith("<![CDATA[", start)) {
+                    if (noCloseCdata) return -1
+                    val end = src.indexOf("]]>", start + 9)
+                    if (end == -1) {
+                        noCloseCdata = true
+                        return -1
+                    }
+                    return end + 2
+                }
+                if (start + 2 < closeAngle && isAsciiLetter(src[start + 2].code)) {
+                    var p = start + 3
+                    while (p < closeAngle && isAsciiLetter(src[p].code)) p += 1
+                    return if (p < closeAngle && isHtmlTagWs(src[p].code)) closeAngle else -1
+                }
+                return -1
+            }
+            if (next == 63) { // '?' processing instruction
+                if (noClosePi) return -1
+                val end = src.indexOf("?>", start + 2)
+                if (end == -1) {
+                    noClosePi = true
+                    return -1
+                }
+                return end + 1
+            }
+            if (isAsciiLetter(next)) {
+                var p = start + 2
+                while (p < len && isTagNameChar(src[p].code)) p += 1
+                while (p < len) {
+                    val wsStart = p
+                    while (p < len && isHtmlTagWs(src[p].code)) p += 1
+                    if (p >= len) return -1
+                    val chCode = src[p].code
+                    if (chCode == 62) return p
+                    if (chCode == 47) return if (p + 1 < len && src[p + 1] == '>') p + 1 else -1
+                    if (p == wsStart || !isAttrNameStart(chCode)) return -1
+                    p += 1
+                    while (p < len && isAttrNameChar(src[p].code)) p += 1
+                    val afterName = p
+                    while (p < len && isHtmlTagWs(src[p].code)) p += 1
+                    if (p < len && src[p] == '=') {
+                        p += 1
+                        while (p < len && isHtmlTagWs(src[p].code)) p += 1
+                        if (p >= len) return -1
+                        val q = src[p]
+                        if (q == '"' || q == '\'') {
+                            if ((q == '\'' && noCloseSingleQuote) || (q == '"' && noCloseDoubleQuote)) return -1
+                            val closeQ = src.indexOf(q, p + 1)
+                            if (closeQ == -1) {
+                                if (q == '\'') noCloseSingleQuote = true else noCloseDoubleQuote = true
+                                return -1
+                            }
+                            p = closeQ + 1
+                        } else {
+                            val valStart = p
+                            while (p < len) {
+                                val vc = src[p].code
+                                if (vc <= 32 || vc == 34 || vc == 39 || vc == 61 || vc == 60 || vc == 62 || vc == 96) {
+                                    break
+                                }
+                                p += 1
+                            }
+                            if (p == valStart) return -1
+                        }
+                    } else {
+                        p = afterName
+                    }
+                }
+                return -1
+            }
+            return -1
         }
 
         var i = 0
@@ -469,13 +579,22 @@ internal object FastMarkdownScanner {
             }
             if (c == 60) {
                 if (i + 1 < len && !noCloseAngle) {
-                    val next = src[i + 1].code
                     val closeAngle = src.indexOf('>', i + 1)
                     if (closeAngle == -1) {
                         noCloseAngle = true
                     } else {
                         val inner = src.substring(i + 1, closeAngle)
-                        if (!inLink && !inner.contains(' ') && !inner.contains('\n')) {
+                        var validAutolinkChars = inner.isNotEmpty()
+                        if (validAutolinkChars) {
+                            for (ai in 0 until inner.length) {
+                                val ac = inner[ai].code
+                                if (ac <= 32 || ac == 60 || ac == 127) {
+                                    validAutolinkChars = false
+                                    break
+                                }
+                            }
+                        }
+                        if (validAutolinkChars) {
                             val rawHref = when {
                                 UrlSanitizer.isAllowedUrlScheme(inner) -> inner
                                 inner.contains('@') && EMAIL_AUTOLINK_RE.matches(inner) -> "mailto:$inner"
@@ -483,11 +602,15 @@ internal object FastMarkdownScanner {
                             }
                             if (rawHref != null) {
                                 flushText(i)
-                                val safeHref = UrlSanitizer.normalizeSafeLinkHref(rawHref)
-                                if (safeHref != null) {
-                                    pushLiteral("<a href=\"$safeHref\" target=\"_blank\" rel=\"noopener noreferrer\">${escapeMarkdownText(inner)}</a>")
+                                if (!inLink) {
+                                    val safeHref = UrlSanitizer.normalizeSafeLinkHref(rawHref)
+                                    if (safeHref != null) {
+                                        pushLiteral("<a href=\"$safeHref\" target=\"_blank\" rel=\"noopener noreferrer\">${CoreUtils.escapeHtml(inner)}</a>")
+                                    } else {
+                                        pushLiteral(escapeCodeHtml(src.substring(i, closeAngle + 1)))
+                                    }
                                 } else {
-                                    pushLiteral(escapeCodeHtml(src.substring(i, closeAngle + 1)))
+                                    pushLiteral(CoreUtils.escapeHtml(inner))
                                 }
                                 pushPlain(inner)
                                 i = closeAngle + 1
@@ -495,12 +618,13 @@ internal object FastMarkdownScanner {
                                 continue
                             }
                         }
-                        if (next in 65..90 || next in 97..122 || next == 47 || next == 33 || next == 63) {
+                        val tagEnd = matchInlineHtmlTagEnd(i, closeAngle)
+                        if (tagEnd != -1) {
                             flushText(i)
-                            val rawTag = src.substring(i, closeAngle + 1)
+                            val rawTag = src.substring(i, tagEnd + 1)
                             pushLiteral(CoreUtils.escapeHtml(rawTag))
                             pushPlain(rawTag)
-                            i = closeAngle + 1
+                            i = tagEnd + 1
                             textStart = i
                             continue
                         }
@@ -961,30 +1085,34 @@ internal object FastMarkdownScanner {
 
     fun hasReferenceLinkDefs(src: String): Boolean {
         if (!src.contains("]:")) return false
-        val len = src.length
+        val normalized = if (src.contains('\r')) {
+            src.replace("\r\n", "\n").replace('\r', '\n')
+        } else {
+            src
+        }
+        val len = normalized.length
         var pos = 0
         var inFence: FenceOpen? = null
         while (pos < len) {
-            var lineEnd = src.indexOf('\n', pos)
+            var lineEnd = normalized.indexOf('\n', pos)
             if (lineEnd == -1) lineEnd = len
-            val rawLineEnd = if (lineEnd > pos && src[lineEnd - 1] == '\r') lineEnd - 1 else lineEnd
             var p = pos
             var spaces = 0
-            while (p < rawLineEnd && src[p] == ' ' && spaces < 4) {
+            while (p < lineEnd && normalized[p] == ' ' && spaces < 4) {
                 p += 1
                 spaces += 1
             }
             if (inFence != null) {
-                if (spaces < 4 && isFenceClose(src, p, rawLineEnd, inFence.ch, inFence.fenceLen)) {
+                if (spaces < 4 && isFenceClose(normalized, p, lineEnd, inFence.ch, inFence.fenceLen)) {
                     inFence = null
                 }
                 pos = if (lineEnd < len) lineEnd + 1 else len
                 continue
             }
-            if (spaces < 4 && p < rawLineEnd) {
-                val ch = src[p].code
+            if (spaces < 4 && p < lineEnd) {
+                val ch = normalized[p].code
                 if (ch == 96 || ch == 126) {
-                    val fence = isFenceOpen(src, p, rawLineEnd)
+                    val fence = isFenceOpen(normalized, p, lineEnd)
                     if (fence != null) {
                         inFence = fence
                         pos = if (lineEnd < len) lineEnd + 1 else len
@@ -992,18 +1120,17 @@ internal object FastMarkdownScanner {
                     }
                 }
                 if (ch == 91) {
-                    val sep = src.indexOf("]:", p + 1)
-                    if (sep != -1 && sep < rawLineEnd) {
-                        val after = if (sep + 2 < rawLineEnd) src[sep + 2].code else 10
-                        if (after == 32 || after == 9 || after == 10) {
-                            val rest = src.substring(sep + 2, rawLineEnd)
+                    val sep = normalized.indexOf("]:", p + 1)
+                    if (sep != -1 && sep < lineEnd) {
+                        if (sep > p + 1 && normalized.substring(p + 1, sep).isNotBlank()) {
+                            val rest = normalized.substring(sep + 2, lineEnd)
                             if (isValidRefDefDestinationRest(rest)) {
                                 if (rest.trim().isNotEmpty()) return true
                                 val nextStart = if (lineEnd < len) lineEnd + 1 else len
                                 if (nextStart < len) {
-                                    var nextEnd = src.indexOf('\n', nextStart)
+                                    var nextEnd = normalized.indexOf('\n', nextStart)
                                     if (nextEnd == -1) nextEnd = len
-                                    val nextLine = src.substring(nextStart, nextEnd).trim()
+                                    val nextLine = normalized.substring(nextStart, nextEnd).trim()
                                     if (nextLine.isNotEmpty() && isValidRefDefDestinationRest(nextLine)) return true
                                 }
                             }

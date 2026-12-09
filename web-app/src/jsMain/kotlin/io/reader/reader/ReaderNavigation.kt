@@ -120,7 +120,10 @@ class ReaderNavigation(
 
     fun expandMobileSheet() {
         ctx.lastActiveElement = ctx.doc.activeElement as? HTMLElement
-        ctx.state.ui.toolbarTimerId?.let { window.clearTimeout(it) }
+        ctx.state.ui.toolbarTimerId?.let {
+            window.clearTimeout(it)
+            ctx.state.ui.toolbarTimerId = null
+        }
         ctx.els.toolbar?.let { toolbar ->
             toolbar.classList.remove("hidden-bar")
             toolbar.classList.add("expanded")
@@ -180,7 +183,19 @@ class ReaderNavigation(
         ctx.els.toolbar?.scrollTop = 0.0
         ctx.els.mobileFab?.let { fab ->
             val prev = ctx.lastActiveElement
-            val targetFocus = if (prev != null && ctx.doc.contains(prev)) prev else fab
+            val targetFocus = if (
+                prev != null &&
+                prev !== ctx.doc.body &&
+                ctx.doc.contains(prev) &&
+                ctx.els.toolbar?.contains(prev) != true &&
+                isElementVisible(prev) &&
+                !prev.matches(":disabled") &&
+                prev.closest("[inert], [aria-hidden=\"true\"]") == null
+            ) {
+                prev
+            } else {
+                fab
+            }
             try {
                 targetFocus.focus()
             } catch (_: Throwable) {
@@ -204,7 +219,10 @@ class ReaderNavigation(
             }
             return
         }
-        ctx.state.ui.toolbarTimerId?.let { window.clearTimeout(it) }
+        ctx.state.ui.toolbarTimerId?.let {
+            window.clearTimeout(it)
+            ctx.state.ui.toolbarTimerId = null
+        }
         if (toolbar != null) {
             toolbar.classList.remove("hidden-bar")
             ui.setContainerFocusable(toolbar, toolbar.classList.contains("expanded"))

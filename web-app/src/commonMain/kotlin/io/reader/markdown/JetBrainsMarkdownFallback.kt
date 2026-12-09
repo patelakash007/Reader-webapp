@@ -97,6 +97,43 @@ internal object JetBrainsMarkdownFallback {
         return sb.toString().trim()
     }
 
+    private fun pickUnusedMarker(src: String, base: Char): String {
+        var marker = base.toString()
+        while (src.contains(marker)) {
+            marker += base
+        }
+        return marker
+    }
+
+    private fun stripInlineSentinel(text: String, sentinel: String): String {
+        return when {
+            text.startsWith("$sentinel ") -> text.substring(sentinel.length + 1)
+            text.startsWith(sentinel) -> text.substring(sentinel.length)
+            else -> text
+        }
+    }
+
+    private fun isValidBareAutolinkCandidate(candidate: String): Boolean {
+        if (candidate.startsWith("www.", ignoreCase = true)) {
+            val rest = candidate.substring(4)
+            var hostEnd = rest.length
+            for (i in rest.indices) {
+                val c = rest[i]
+                if (c == '/' || c == '?' || c == '#') {
+                    hostEnd = i
+                    break
+                }
+            }
+            val host = rest.substring(0, hostEnd)
+            val dot = host.indexOf('.')
+            return dot > 0 && dot < host.lastIndex && host[0].isLetterOrDigit()
+        }
+        val schemeSep = candidate.indexOf("://")
+        if (schemeSep == -1) return false
+        val afterScheme = candidate.substring(schemeSep + 3)
+        return afterScheme.isNotEmpty() && (afterScheme[0].isLetterOrDigit() || afterScheme[0] == '[')
+    }
+
     private fun backpedalAutolink(raw: String): String {
         var s = raw
         while (s.isNotEmpty()) {
@@ -115,7 +152,7 @@ internal object JetBrainsMarkdownFallback {
             }
             if (last == ';') {
                 val amp = s.lastIndexOf('&')
-                if (amp != -1 && s.substring(amp + 1, s.length - 1).all { it.isLetterOrDigit() }) {
+                if (amp != -1 && amp + 1 < s.length - 1 && s.substring(amp + 1, s.length - 1).all { it.isLetterOrDigit() }) {
                     s = s.substring(0, amp)
                     continue
                 }
@@ -135,7 +172,7 @@ internal object JetBrainsMarkdownFallback {
             val start = match.range.first
             if (start < cursor) continue
             val candidate = backpedalAutolink(match.value)
-            if (candidate.isEmpty()) continue
+            if (candidate.isEmpty() || !isValidBareAutolinkCandidate(candidate)) continue
             val rawHref = if (candidate.startsWith("www.", ignoreCase = true)) {
                 "http://$candidate"
             } else {
@@ -159,7 +196,9 @@ internal object JetBrainsMarkdownFallback {
         text: String,
         startLine: Int,
         allocator: HeadingIdAllocator,
-        smartHeadings: Boolean
+        smartHeadings: Boolean,
+        noLinkOpen: String,
+        noLinkClose: String
     ): Map<IElementType, GeneratingProvider> {
         val linkMap = LinkMap.buildLinkMap(parsedTree, text)
         val baseProviders = flavour.createHtmlGeneratingProviders(linkMap, null).toMutableMap()
@@ -222,7 +261,7 @@ internal object JetBrainsMarkdownFallback {
                 text: String,
                 node: ASTNode
             ) {
-                visitor.consumeHtml(CoreUtils.escapeHtml(node.getTextInNode(text).toString()))
+                visitor.consumeHtml("$noLinkOpen${CoreUtils.escapeHtml(node.getTextInNode(text).toString())}$noLinkClose")
             }
         }
         baseProviders[MarkdownElementTypes.HTML_BLOCK] = escapeRawHtml
@@ -303,7 +342,7 @@ internal object JetBrainsMarkdownFallback {
                 node: ASTNode
             ) {
                 val alt = extractPlainText(node, text).ifEmpty { "image" }
-                visitor.consumeHtml("[Image: ${CoreUtils.escapeHtml(alt)}]")
+                visitor.consumeHtml("$noLinkOpen[Image: ${CoreUtils.escapeHtml(alt)}]$noLinkClose")
             }
         }
 
@@ -501,8 +540,14 @@ internal object JetBrainsMarkdownFallback {
         return baseProviders
     }
 
-    private fun linkifyHtmlOutsideAnchorsAndCode(html: String): String {
-        if (html.length < 4 || (!html.contains("://") && !html.contains("www.", ignoreCase = true))) {
+    private fun linkifyHtmlOutsideAnchorsAndCode(
+        html: String,
+        noLinkOpen: String,
+        noLinkClose: String
+    ): String {
+        val hasMarkers = html.contains(noLinkOpen) || html.contains(noLinkClose)
+        val hasUrlCandidate = html.length >= 4 && (html.contains("://") || html.contains("www.", ignoreCase = true))
+        if (!hasMarkers && !hasUrlCandidate) {
             return html
         }
         val sb = StringBuilder(html.length + 32)
@@ -511,12 +556,13 @@ internal object JetBrainsMarkdownFallback {
         var anchorDepth = 0
         var codeDepth = 0
         var preDepth = 0
+        var noLinkDepth = 0
         var textStart = 0
 
         fun flushSegment(end: Int) {
             if (end <= textStart) return
             val seg = html.substring(textStart, end)
-            if (anchorDepth == 0 && codeDepth == 0 && preDepth == 0) {
+            if (hasUrlCandidate && anchorDepth == 0 && codeDepth == 0 && preDepth == 0 && noLinkDepth == 0) {
                 sb.append(linkifyBareUrls(seg))
             } else {
                 sb.append(seg)
@@ -524,6 +570,20 @@ internal object JetBrainsMarkdownFallback {
         }
 
         while (i < len) {
+            if (hasMarkers && html.startsWith(noLinkOpen, i)) {
+                flushSegment(i)
+                noLinkDepth += 1
+                i += noLinkOpen.length
+                textStart = i
+                continue
+            }
+            if (hasMarkers && html.startsWith(noLinkClose, i)) {
+                flushSegment(i)
+                if (noLinkDepth > 0) noLinkDepth -= 1
+                i += noLinkClose.length
+                textStart = i
+                continue
+            }
             if (html[i] == '<') {
                 val close = html.indexOf('>', i + 1)
                 if (close == -1) break
@@ -556,19 +616,25 @@ internal object JetBrainsMarkdownFallback {
         smartHeadings: Boolean
     ): String {
         if (src.isEmpty()) return ""
+        val noLinkOpen = pickUnusedMarker(src, '\uE001')
+        val noLinkClose = pickUnusedMarker(src, '\uE002')
         val tree = JetBrainsParser(flavour, true, CancellationToken.NonCancellable)
             .buildMarkdownTreeFromString(src as CharSequence)
-        val providers = buildProviders(tree, src, startLine, allocator, smartHeadings)
+        val providers = buildProviders(tree, src, startLine, allocator, smartHeadings, noLinkOpen, noLinkClose)
         val html = HtmlGenerator(src, tree, providers, includeSrcPositions = false).generateHtml()
-        return linkifyHtmlOutsideAnchorsAndCode(html)
+        return linkifyHtmlOutsideAnchorsAndCode(html, noLinkOpen, noLinkClose)
     }
 
     fun renderInline(src: String, extractPlain: Boolean = false): InlineRenderResult {
         if (src.isEmpty()) return InlineRenderResult("", "")
+        val sentinel = pickUnusedMarker(src, '\uE000')
+        val noLinkOpen = pickUnusedMarker(src, '\uE001')
+        val noLinkClose = pickUnusedMarker(src, '\uE002')
+        val wrapped = "$sentinel $src"
         val tree = JetBrainsParser(flavour, true, CancellationToken.NonCancellable)
-            .buildMarkdownTreeFromString(src as CharSequence)
-        val providers = buildProviders(tree, src, 0, HeadingIdAllocator(), smartHeadings = false)
-        val rawHtml = HtmlGenerator(src, tree, providers, includeSrcPositions = false).generateHtml().trim()
+            .buildMarkdownTreeFromString(wrapped as CharSequence)
+        val providers = buildProviders(tree, wrapped, 0, HeadingIdAllocator(), smartHeadings = false, noLinkOpen, noLinkClose)
+        val rawHtml = HtmlGenerator(wrapped, tree, providers, includeSrcPositions = false).generateHtml().trim()
         val unwrapped = if (rawHtml.startsWith("<p>") && rawHtml.endsWith("</p>") &&
             rawHtml.indexOf("</p>") == rawHtml.length - 4
         ) {
@@ -576,7 +642,8 @@ internal object JetBrainsMarkdownFallback {
         } else {
             rawHtml
         }
-        val plain = if (extractPlain) extractPlainText(tree, src) else ""
-        return InlineRenderResult(linkifyHtmlOutsideAnchorsAndCode(unwrapped), plain)
+        val strippedHtml = stripInlineSentinel(unwrapped, sentinel)
+        val plain = if (extractPlain) stripInlineSentinel(extractPlainText(tree, wrapped), sentinel).trim() else ""
+        return InlineRenderResult(linkifyHtmlOutsideAnchorsAndCode(strippedHtml, noLinkOpen, noLinkClose), plain)
     }
 }

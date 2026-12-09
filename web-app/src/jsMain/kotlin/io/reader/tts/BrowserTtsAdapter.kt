@@ -3,7 +3,6 @@ package io.reader.tts
 import io.reader.core.AppConstants
 import io.reader.core.CoreUtils
 import io.reader.core.TtsSessionState
-import kotlinx.browser.document
 import kotlinx.browser.window
 import org.w3c.dom.Document
 import org.w3c.dom.Element
@@ -53,11 +52,12 @@ class BrowserSpeechEngineBridge : SpeechEngineBridge {
         }
         rawVoices = list
         return list.map { v ->
+            val dv = v.asDynamic()
             VoiceInfo(
-                name = v.name,
-                lang = v.lang,
-                voiceURI = v.voiceURI,
-                isDefault = v.default
+                name = (dv.name as? String).orEmpty(),
+                lang = (dv.lang as? String).orEmpty(),
+                voiceURI = (dv.voiceURI as? String).orEmpty(),
+                isDefault = (dv.default as? Boolean) == true
             )
         }
     }
@@ -80,12 +80,17 @@ class BrowserSpeechEngineBridge : SpeechEngineBridge {
         val utterance = WebSpeechSupport.createUtterance(text)
         if (voice != null) {
             val matched = rawVoices.firstOrNull {
-                it.voiceURI == voice.voiceURI && it.name == voice.name
-            } ?: rawVoices.firstOrNull { it.name == voice.name && it.lang == voice.lang }
+                (it.asDynamic().voiceURI as? String).orEmpty() == voice.voiceURI &&
+                    (it.asDynamic().name as? String).orEmpty() == voice.name
+            } ?: rawVoices.firstOrNull {
+                (it.asDynamic().name as? String).orEmpty() == voice.name &&
+                    (it.asDynamic().lang as? String).orEmpty() == voice.lang
+            }
             if (matched != null) {
                 try {
                     utterance.voice = matched
-                    if (matched.lang.isNotEmpty()) utterance.lang = matched.lang
+                    val mLang = (matched.asDynamic().lang as? String).orEmpty()
+                    if (mLang.isNotEmpty()) utterance.lang = mLang
                 } catch (_: Throwable) {
                 }
             }
@@ -93,7 +98,12 @@ class BrowserSpeechEngineBridge : SpeechEngineBridge {
         utterance.rate = rate
         utterance.pitch = 1.0
         utterance.onstart = { callbacks.onStart() }
-        utterance.onboundary = { ev -> callbacks.onBoundary(ev.name, ev.charIndex) }
+        utterance.onboundary = { ev ->
+            val dev = ev.asDynamic()
+            val name = dev.name as? String
+            val charIndex = (dev.charIndex as? Double)?.takeIf { it.isFinite() }?.toInt() ?: -1
+            callbacks.onBoundary(name, charIndex)
+        }
         utterance.onend = {
             if (activeUtterance === utterance) activeUtterance = null
             callbacks.onEnd()
@@ -214,24 +224,26 @@ class BrowserTtsDomBridge(private val els: BrowserTtsElements) : TtsDomBridge {
     }
 
     override fun findWordIndexAtPoint(chunkElement: Any?, clientX: Double, clientY: Double): Int? {
-        var target: Element? = chunkElement as? Element
-        if (clientX >= 0.0 && clientY >= 0.0) {
+        val el = chunkElement as? Element
+        var wordEl = el?.closest(".tts-word")
+        if (wordEl == null && clientX >= 0.0 && clientY >= 0.0) {
             val hit = try {
                 els.doc.elementFromPoint(clientX, clientY)
             } catch (_: Throwable) {
                 null
             }
-            if (hit != null) target = hit
+            if (hit != null) {
+                wordEl = hit.closest(".tts-word")
+            }
         }
-        val wordEl = target?.closest(".tts-word") ?: return null
-        val raw = wordEl.getAttribute("data-word-idx") ?: return null
+        val raw = wordEl?.getAttribute("data-word-idx") ?: return null
         return raw.toIntOrNull()
     }
 
     private fun shouldScrollSpan(span: HTMLElement): Boolean {
         val rect = span.getBoundingClientRect()
         val viewportHeight = window.innerHeight.takeIf { it > 0 }
-            ?: document.documentElement?.clientHeight?.takeIf { it > 0 }
+            ?: els.doc.documentElement?.clientHeight?.takeIf { it > 0 }
             ?: 800
         return !(rect.top >= 80.0 && rect.bottom <= (viewportHeight - 100).toDouble())
     }

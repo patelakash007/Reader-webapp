@@ -34,10 +34,15 @@ private fun toRequestCredentials(value: String?): RequestCredentials? = when (va
     else -> null
 }
 
-private fun buildRequestInit(cacheOption: String?, credentialsOption: String?): RequestInit {
+private fun buildRequestInit(
+    cacheOption: String?,
+    credentialsOption: String?,
+    redirectOption: String? = null
+): RequestInit {
     val init: dynamic = js("({})")
     toRequestCache(cacheOption)?.let { init.cache = it }
     toRequestCredentials(credentialsOption)?.let { init.credentials = it }
+    if (redirectOption != null) init.redirect = redirectOption
     return init.unsafeCast<RequestInit>()
 }
 
@@ -47,7 +52,15 @@ private class BrowserCacheHandle(private val cache: Cache) : SwCacheHandle {
             cache.match(url).then(
                 onFulfilled = { res ->
                     val matched = res as? Response
-                    onDone(if (matched != null) BrowserResponseHandle(matched) else null)
+                    try {
+                        onDone(if (matched != null) BrowserResponseHandle(matched) else null)
+                    } catch (err: Throwable) {
+                        console.warn("Service worker cache match callback failed.", err)
+                        try {
+                            onDone(null)
+                        } catch (_: Throwable) {
+                        }
+                    }
                 },
                 onRejected = { onDone(null) }
             )
@@ -111,7 +124,13 @@ private class BrowserSwEnvironment(private val scopeGlobal: ServiceWorkerGlobalS
     override fun openCache(name: String, onDone: (SwCacheHandle) -> Unit, onError: (Throwable) -> Unit) {
         try {
             scopeGlobal.caches.open(name).then(
-                onFulfilled = { cache -> onDone(BrowserCacheHandle(cache)) },
+                onFulfilled = { cache ->
+                    try {
+                        onDone(BrowserCacheHandle(cache))
+                    } catch (err: Throwable) {
+                        onError(err)
+                    }
+                },
                 onRejected = { err -> onError(err) }
             )
         } catch (err: Throwable) {
@@ -149,9 +168,20 @@ private class BrowserSwEnvironment(private val scopeGlobal: ServiceWorkerGlobalS
         onError: (Throwable) -> Unit
     ) {
         try {
-            val reqObj = Request(request.url, buildRequestInit(cacheOption, credentialsOption))
+            val redirectOption = if (request.mode == "navigate" && cacheOption == null && credentialsOption == null) {
+                "manual"
+            } else {
+                null
+            }
+            val reqObj = Request(request.url, buildRequestInit(cacheOption, credentialsOption, redirectOption))
             scopeGlobal.fetch(reqObj).then(
-                onFulfilled = { response -> onDone(BrowserResponseHandle(response)) },
+                onFulfilled = { response ->
+                    try {
+                        onDone(BrowserResponseHandle(response))
+                    } catch (err: Throwable) {
+                        onError(err)
+                    }
+                },
                 onRejected = { err -> onError(err) }
             )
         } catch (err: Throwable) {
@@ -232,12 +262,18 @@ fun main() {
             FetchStrategy.NAVIGATION -> {
                 fetchEvent.respondWith(
                     Promise<Response> { resolve, _ ->
+                        var settled = false
+                        fun finish(resp: Response) {
+                            if (settled) return
+                            settled = true
+                            resolve(resp)
+                        }
                         try {
                             logic.handleNavigation(info) { resp ->
-                                resolve((resp as BrowserResponseHandle).raw)
+                                finish((resp as BrowserResponseHandle).raw)
                             }
                         } catch (_: Throwable) {
-                            resolve(Response.error())
+                            finish(Response.error())
                         }
                     }
                 )
@@ -245,12 +281,18 @@ fun main() {
             FetchStrategy.APP_SHELL -> {
                 fetchEvent.respondWith(
                     Promise<Response> { resolve, _ ->
+                        var settled = false
+                        fun finish(resp: Response) {
+                            if (settled) return
+                            settled = true
+                            resolve(resp)
+                        }
                         try {
                             logic.handleAppShell(info) { resp ->
-                                resolve((resp as BrowserResponseHandle).raw)
+                                finish((resp as BrowserResponseHandle).raw)
                             }
                         } catch (_: Throwable) {
-                            resolve(Response.error())
+                            finish(Response.error())
                         }
                     }
                 )

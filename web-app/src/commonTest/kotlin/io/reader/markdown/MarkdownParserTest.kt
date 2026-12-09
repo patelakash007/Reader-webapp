@@ -417,4 +417,64 @@ class MarkdownParserTest {
         assertTrue(stream.isDone)
         assertNull(stream.nextChunk())
     }
+
+    @Test
+    fun inlineHtmlAutolinksBlockIsolationAndCompactRefDefs() {
+        // Fast-path: non-tag '<' must not swallow formatting; invalid autolink chars must be rejected
+        val fastAngleHtml = MarkdownParser.parseMarkdownToHtml(
+            "See <letter **bold**> and <https://example.com> and <foo<bar> and <ftp:a<b+c>"
+        )
+        assertTrue(fastAngleHtml.contains("&lt;letter <strong>bold</strong>&gt;"), fastAngleHtml)
+        assertTrue(fastAngleHtml.contains("""<a href="https://example.com" target="_blank" rel="noopener noreferrer">https://example.com</a>"""), fastAngleHtml)
+        assertTrue(fastAngleHtml.contains("&lt;foo&lt;bar&gt;"), fastAngleHtml)
+        assertTrue(fastAngleHtml.contains("&lt;ftp:a&lt;b+c&gt;"), fastAngleHtml)
+
+        // Fallback path: invalid angle-bracket autolink with '<' must not create href with '<bar'
+        val badAutolink = MarkdownParser.parseMarkdownToHtml("<https://example.com<bar>")
+        assertFalse(badAutolink.contains("href=\"https://example.com<bar\""), badAutolink)
+        assertFalse(badAutolink.contains("example.com%3Cbar"), badAutolink)
+
+        // Angle-bracket autolink display text must render HTML entities literally
+        val entityLink = MarkdownParser.parseMarkdownToHtml("<https://example.com?a=1&copy;>")
+        assertTrue(entityLink.contains(""">https://example.com?a=1&amp;copy;</a>"""), entityLink)
+
+        // Inline fallback with leading block syntax in headings/tables must not emit nested block elements
+        val headingUrl = MarkdownParser.parseMarkdownToHtml("## 1. Visit https://example.com")
+        assertTrue(headingUrl.contains("<h2 "), headingUrl)
+        assertTrue(headingUrl.contains("""href="https://example.com""""), headingUrl)
+        assertFalse(headingUrl.contains("<ol"), headingUrl)
+        assertFalse(headingUrl.contains("<li"), headingUrl)
+
+        val tableBlockPrefix = MarkdownParser.parseMarkdownToHtml(
+            "| - https://example.com |\n| --- |\n| > https://example.org |"
+        )
+        assertFalse(tableBlockPrefix.contains("<ul"), tableBlockPrefix)
+        assertFalse(tableBlockPrefix.contains("<blockquote"), tableBlockPrefix)
+        assertTrue(tableBlockPrefix.contains("""href="https://example.com""""), tableBlockPrefix)
+        assertTrue(tableBlockPrefix.contains("""href="https://example.org""""), tableBlockPrefix)
+
+        // Escaped raw HTML and image placeholders must not linkify embedded URLs
+        val rawBlockHtml = MarkdownParser.parseMarkdownToHtml("<div>https://evil.example</div>")
+        assertFalse(rawBlockHtml.contains("<a "), rawBlockHtml)
+        assertTrue(rawBlockHtml.contains("&lt;div&gt;https://evil.example&lt;/div&gt;"), rawBlockHtml)
+
+        val inlineImgHtml = MarkdownParser.parseMarkdownToHtml(
+            "Text <img src=https://evil.example/a.png> and ![see https://evil.example/b](https://img.example/x.png) and https://good.example"
+        )
+        assertFalse(inlineImgHtml.contains("href=\"https://evil.example"), inlineImgHtml)
+        assertTrue(inlineImgHtml.contains("""href="https://good.example""""), inlineImgHtml)
+
+        // Empty-host bare URLs stay plain text
+        val emptyHosts = MarkdownParser.parseMarkdownToHtml("Empty hosts: https://, http://! ftp://? www.foo")
+        assertFalse(emptyHosts.contains("<a "), emptyHosts)
+
+        // Reference link definitions without space after ]: and with lone CR line endings
+        val compactRef = MarkdownParser.createChunkedMarkdownStream("See [ex][ex].\n\n[ex]:https://example.com/compact")
+        assertTrue(compactRef.usesFallback)
+        assertTrue(compactRef.renderAll().contains("""href="https://example.com/compact""""), compactRef.renderAll())
+
+        val crRef = MarkdownParser.createChunkedMarkdownStream("See [cr][cr].\r\r[cr]: https://example.com/cr")
+        assertTrue(crRef.usesFallback)
+        assertTrue(crRef.renderAll().contains("""href="https://example.com/cr""""), crRef.renderAll())
+    }
 }

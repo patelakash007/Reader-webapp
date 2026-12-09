@@ -589,4 +589,54 @@ class TtsCoreAndControllerTest {
         assertTrue(flushed, "Expected lazy TTS to invoke flushRender when more streamed chunks may exist")
         assertEquals(listOf("First chunk ", "second chunk"), lazySpeech.spoken)
     }
+
+    @Test
+    fun voiceNormalizationVoicesChangedPollStopAndPausedUtteranceRestart() {
+        // BCP-47 locale matching handles underscores and case differences
+        val localeVoices = listOf(
+            VoiceInfo("US", "en-US", "us-1", false),
+            VoiceInfo("FR", "fr_FR", "fr-1", true)
+        )
+        assertEquals(0, TtsCore.resolveVoiceIndex(localeVoices, "", "en_us"))
+        assertEquals(0, TtsCore.resolveVoiceIndex(localeVoices, "", "EN_GB"))
+        assertEquals(1, TtsCore.resolveVoiceIndex(localeVoices, "", "fr-CA"))
+
+        // onvoiceschanged clears active voice poll interval immediately
+        val pollSched = FakeScheduler()
+        val pollSpeech = FakeSpeech().apply { voiceList = emptyList() }
+        val pollDom = FakeDom("Hello world")
+        val pollCtrl = TtsController(TtsSessionState(), FakeUi(), pollDom, pollSpeech, pollSched) { null }
+        pollCtrl.initVoices()
+        assertEquals(1, pollSched.intervals.size)
+        pollSpeech.voiceList = listOf(VoiceInfo("US", "en-US", "us-1", true))
+        pollSpeech.onVoicesChangedCallback!!.invoke()
+        assertEquals(1, pollDom.voiceUiUpdates)
+        assertEquals(0, pollSched.intervals.size)
+
+        // Desktop short pause where browser ended/dropped the utterance restarts instead of calling synth.resume()
+        val sched = FakeScheduler()
+        val speech = FakeSpeech()
+        val session = TtsSessionState(isMobile = false)
+        val ctrl = TtsController(session, FakeUi(), FakeDom("One two three"), speech, sched) { null }
+        ctrl.startSpeech(0)
+        ctrl.pauseTTS()
+        speech.lastCallbacks!!.onEnd()
+        speech.isSpeaking = false
+        sched.now += 1_000
+        val speaksAfterEnd = speech.spoken.size
+        val resumesAfterEnd = speech.resumeCalls
+        ctrl.resumeTTS()
+        assertEquals(speaksAfterEnd + 1, speech.spoken.size)
+        assertEquals(resumesAfterEnd, speech.resumeCalls)
+
+        // Even without onEnd(), !speech.isSpeaking on resume forces clean restart
+        ctrl.pauseTTS()
+        speech.isSpeaking = false
+        sched.now += 500
+        val speaksBeforeDroppedResume = speech.spoken.size
+        val resumesBeforeDroppedResume = speech.resumeCalls
+        ctrl.resumeTTS()
+        assertEquals(speaksBeforeDroppedResume + 1, speech.spoken.size)
+        assertEquals(resumesBeforeDroppedResume, speech.resumeCalls)
+    }
 }

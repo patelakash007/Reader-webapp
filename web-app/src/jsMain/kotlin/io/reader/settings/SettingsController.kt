@@ -135,7 +135,7 @@ class SettingsController(
             panel.setAttribute("aria-hidden", if (expanded) "false" else "true")
         }
         if (section.getAttribute("data-settings-section") == "listen") {
-            val interactive = expanded || ctx.state.tts.isSpeaking
+            val interactive = ctx.state.tts.supported && (expanded || ctx.state.tts.isSpeaking)
             ctx.els.readerContent?.classList?.toggle("tts-interactive", interactive)
         }
     }
@@ -273,6 +273,7 @@ class SettingsController(
             })
             presetWin.addEventListener("keydown", { ev ->
                 val ke = ev as KeyboardEvent
+                if (ke.altKey || ke.ctrlKey || ke.metaKey || ke.shiftKey) return@addEventListener
                 when (ke.key) {
                     "ArrowRight" -> {
                         ke.preventDefault()

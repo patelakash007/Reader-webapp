@@ -133,6 +133,10 @@ class TtsController(
         if (signature.isNotEmpty() && signature == session.voicesSignature) return
         session.voicesSignature = signature
         voices = sorted
+        voicePollTimerId?.let {
+            scheduler.clearInterval(it)
+            voicePollTimerId = null
+        }
         val prev = dom.getSelectedVoiceValue()
         val selectedIndex = TtsCore.resolveVoiceIndex(voices, prev, dom.getUserLanguage())
         val selectedValue = if (selectedIndex >= 0) {
@@ -253,6 +257,8 @@ class TtsController(
                     } else {
                         stopTTS()
                     }
+                } else if (session.state == AppConstants.STATE_PAUSED) {
+                    session.visibilityInterrupted = true
                 }
             }
 
@@ -374,7 +380,12 @@ class TtsController(
         if (session.state != AppConstants.STATE_PAUSED) return
         clearPageHideTimer()
         val isLongPause = session.pausedAt > 0L && (scheduler.nowMs() - session.pausedAt > AppConstants.KEEP_ALIVE_MS)
-        if (session.isMobile || session.speechCanceledWhileHidden || session.visibilityInterrupted || isLongPause) {
+        if (session.isMobile ||
+            session.speechCanceledWhileHidden ||
+            session.visibilityInterrupted ||
+            isLongPause ||
+            !speech.isSpeaking
+        ) {
             if (!restartFromWord(if (session.currentWordIndex >= 0) session.currentWordIndex else 0)) return
         } else {
             try {

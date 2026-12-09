@@ -38,18 +38,30 @@ class ReaderController(
     fun syncMobileSheetHeight() = navigation.syncMobileSheetHeight()
 
     fun resetToolbarTimer() {
+        if (ctx.els.readerView?.classList?.contains("active") != true) return
         val toolbar = ctx.els.toolbar ?: return
         if (navigation.isMobileSheetLayout()) {
-            ctx.state.ui.toolbarTimerId?.let { window.clearTimeout(it) }
+            isPointerOverToolbar = false
+            ctx.state.ui.toolbarTimerId?.let {
+                window.clearTimeout(it)
+                ctx.state.ui.toolbarTimerId = null
+            }
             ui.setContainerFocusable(toolbar, toolbar.classList.contains("expanded"))
             return
         }
         toolbar.classList.remove("hidden-bar")
         ui.setContainerFocusable(toolbar, true)
-        ctx.state.ui.toolbarTimerId?.let { window.clearTimeout(it) }
+        ctx.state.ui.toolbarTimerId?.let {
+            window.clearTimeout(it)
+            ctx.state.ui.toolbarTimerId = null
+        }
         if (isPointerOverToolbar) return
         ctx.state.ui.toolbarTimerId = window.setTimeout({
+            ctx.state.ui.toolbarTimerId = null
             if (isPointerOverToolbar) return@setTimeout
+            if (navigation.isMobileSheetLayout() || ctx.els.readerView?.classList?.contains("active") != true) {
+                return@setTimeout
+            }
             val active = ctx.doc.activeElement
             if (active != null && toolbar.contains(active)) return@setTimeout
             toolbar.classList.add("hidden-bar")
@@ -256,14 +268,20 @@ class ReaderController(
             toolbar.addEventListener("touchmove", { resetToolbarTimer() }, passiveOpts)
             toolbar.addEventListener("mouseenter", {
                 isPointerOverToolbar = true
-                ctx.state.ui.toolbarTimerId?.let { window.clearTimeout(it) }
+                ctx.state.ui.toolbarTimerId?.let {
+                    window.clearTimeout(it)
+                    ctx.state.ui.toolbarTimerId = null
+                }
             })
             toolbar.addEventListener("mouseleave", {
                 isPointerOverToolbar = false
                 resetToolbarTimer()
             })
             toolbar.addEventListener("focusin", {
-                ctx.state.ui.toolbarTimerId?.let { window.clearTimeout(it) }
+                ctx.state.ui.toolbarTimerId?.let {
+                    window.clearTimeout(it)
+                    ctx.state.ui.toolbarTimerId = null
+                }
             })
             toolbar.addEventListener("focusout", { resetToolbarTimer() })
         }

@@ -126,6 +126,10 @@
     from { opacity: 0; transform: translate3d(0, 16px, 0); }
     to { opacity: 1; transform: translate3d(0, 0, 0); }
   }
+  @keyframes fadeUpCentered {
+    from { opacity: 0; transform: translate3d(-50%, 16px, 0); }
+    to { opacity: 1; transform: translate3d(-50%, 0, 0); }
+  }
   @keyframes fadeIn {
     from { opacity: 0; }
     to { opacity: 1; }
@@ -846,6 +850,7 @@
     z-index: 1003;
     box-shadow: 0 10px 32px rgba(0, 0, 0, 0.12);
     pointer-events: none;
+    animation: fadeUpCentered 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
   }
 
   /* Floating Dock Button for Mobile */
@@ -1068,6 +1073,9 @@
       transform: translate3d(0, 0, 0);
       opacity: 1;
       pointer-events: auto;
+    }
+    #toolbar:not(.expanded) .settings-section {
+      pointer-events: none;
     }
     
     .sheet-backdrop {

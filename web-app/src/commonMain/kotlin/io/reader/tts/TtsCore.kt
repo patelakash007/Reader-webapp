@@ -152,11 +152,16 @@ object TtsCore {
             val numIdx = previousSelection.toIntOrNull()
             if (numIdx != null && numIdx in voices.indices) return numIdx
         }
-        val lang = userLanguage?.takeIf { it.isNotBlank() } ?: "en-US"
-        val exactLang = voices.indexOfFirst { it.lang == lang }
+        val lang = (userLanguage?.takeIf { it.isNotBlank() } ?: "en-US").replace('_', '-')
+        val exactLang = voices.indexOfFirst {
+            it.lang.replace('_', '-').equals(lang, ignoreCase = true)
+        }
         if (exactLang >= 0) return exactLang
         val family = lang.substringBefore('-')
-        val familyMatch = voices.indexOfFirst { it.lang.isNotEmpty() && it.lang.substringBefore('-') == family }
+        val familyMatch = voices.indexOfFirst {
+            it.lang.isNotEmpty() &&
+                it.lang.replace('_', '-').substringBefore('-').equals(family, ignoreCase = true)
+        }
         if (familyMatch >= 0) return familyMatch
         val defaultIdx = voices.indexOfFirst { it.isDefault }
         if (defaultIdx >= 0) return defaultIdx

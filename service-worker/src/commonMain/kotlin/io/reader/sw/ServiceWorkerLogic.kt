@@ -69,11 +69,11 @@ class ServiceWorkerLogic(private val env: SwEnvironment) {
         isSameOriginGet(request) && getRequestUrl(request) in appShellUrls
 
     fun isCanonicalNavigation(request: SwRequestInfo): Boolean =
-        request.mode == "navigate" && getRequestUrl(request) in canonicalNavigationUrls
+        isSameOriginGet(request) && request.mode == "navigate" && getRequestUrl(request) in canonicalNavigationUrls
 
     fun classifyFetch(request: SwRequestInfo): FetchStrategy {
         if (request.mode == "navigate") {
-            return if (env.extractOrigin(request.url) == env.origin && request.url.startsWith(env.scope)) {
+            return if (isSameOriginGet(request) && request.url.startsWith(env.scope)) {
                 FetchStrategy.NAVIGATION
             } else {
                 FetchStrategy.PASSTHROUGH
@@ -168,9 +168,17 @@ class ServiceWorkerLogic(private val env: SwEnvironment) {
         if (requestUrl == rootUrl) keys.add(indexUrl)
         else if (requestUrl == indexUrl) keys.add(rootUrl)
 
+        val clones = try {
+            keys.map { response.cloneResponse() }
+        } catch (err: Throwable) {
+            env.warn("Service worker response clone failed during navigation caching.", err)
+            onDone()
+            return
+        }
+
         var remaining = keys.size
-        for (k in keys) {
-            safeCachePut(cache, k, response.cloneResponse()) {
+        for (idx in keys.indices) {
+            safeCachePut(cache, keys[idx], clones[idx]) {
                 remaining -= 1
                 if (remaining == 0) onDone()
             }
@@ -228,18 +236,13 @@ class ServiceWorkerLogic(private val env: SwEnvironment) {
                         onResult(matchReq)
                         return@match
                     }
-                    cache.match(indexUrl) { matchIndex ->
-                        if (matchIndex != null) {
-                            onResult(matchIndex)
+                    val fallbackUrl = if (requestUrl == rootUrl) indexUrl else rootUrl
+                    cache.match(fallbackUrl) { matchFallback ->
+                        if (matchFallback != null) {
+                            onResult(matchFallback)
                             return@match
                         }
-                        cache.match(rootUrl) { matchRoot ->
-                            if (matchRoot != null) {
-                                onResult(matchRoot)
-                                return@match
-                            }
-                            fetchCanonicalNavigationFromNetwork(cache, request, requestUrl, onResult)
-                        }
+                        fetchCanonicalNavigationFromNetwork(cache, request, requestUrl, onResult)
                     }
                 }
             },
@@ -262,7 +265,14 @@ class ServiceWorkerLogic(private val env: SwEnvironment) {
             credentialsOption = null,
             onDone = { resp ->
                 if (cache != null && resp != null && resp.ok) {
-                    safeCachePut(cache, cacheKey, resp.cloneResponse()) {
+                    val cloned = try {
+                        resp.cloneResponse()
+                    } catch (err: Throwable) {
+                        env.warn("Service worker response clone failed during app-shell caching.", err)
+                        onResult(resp)
+                        return@fetchNetwork
+                    }
+                    safeCachePut(cache, cacheKey, cloned) {
                         onResult(resp)
                     }
                 } else {

@@ -422,4 +422,49 @@ class ServiceWorkerLogicTest {
         assertTrue(cleanActivated)
         assertEquals(1, cleanEnv.claimClientsCalls)
     }
+
+    @Test
+    fun nonGetNavigationPassesThroughAndCloneFailuresDeliverResponseSafely() {
+        val env = FakeSwEnv()
+        val logic = ServiceWorkerLogic(env)
+
+        val postNav = SwRequestInfo("https://reader.example.test/", method = "POST", mode = "navigate")
+        assertFalse(logic.isCanonicalNavigation(postNav))
+        assertEquals(FetchStrategy.PASSTHROUGH, logic.classifyFetch(postNav))
+
+        val putSubpathNav = SwRequestInfo("https://reader.example.test/index.html", method = "PUT", mode = "navigate")
+        assertFalse(logic.isCanonicalNavigation(putSubpathNav))
+        assertEquals(FetchStrategy.PASSTHROUGH, logic.classifyFetch(putSubpathNav))
+
+        val disturbedNavResp = object : SwResponseHandle {
+            override val ok: Boolean = true
+            override val status: Int = 200
+            override fun cloneResponse(): SwResponseHandle {
+                throw IllegalStateException("Body already used")
+            }
+        }
+        env.fetchQueue.addLast(Result.success(disturbedNavResp))
+        var navResult: SwResponseHandle? = null
+        logic.handleNavigation(SwRequestInfo("https://reader.example.test/", mode = "navigate")) {
+            navResult = it
+        }
+        assertEquals(200, navResult?.status)
+        assertTrue(env.warnings.isNotEmpty())
+
+        val warnCountBeforeShell = env.warnings.size
+        val disturbedShellResp = object : SwResponseHandle {
+            override val ok: Boolean = true
+            override val status: Int = 200
+            override fun cloneResponse(): SwResponseHandle {
+                throw IllegalStateException("Body already used")
+            }
+        }
+        env.fetchQueue.addLast(Result.success(disturbedShellResp))
+        var shellResult: SwResponseHandle? = null
+        logic.handleAppShell(SwRequestInfo("https://reader.example.test/style.css")) {
+            shellResult = it
+        }
+        assertEquals(200, shellResult?.status)
+        assertTrue(env.warnings.size > warnCountBeforeShell)
+    }
 }
