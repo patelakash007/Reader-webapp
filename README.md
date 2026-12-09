@@ -6,12 +6,12 @@ A lightweight, local-first browser reader for copied text and Markdown — writt
 
 ## Features
 
-- **Pure Kotlin + GFM Markdown engine.** Uses a custom linear-time (`O(n)`) Kotlin block/inline Markdown scanner (`FastMarkdownScanner`) backed by JetBrains' pure-Kotlin Multiplatform `org.jetbrains:markdown` GFM parser (`JetBrainsMarkdownFallback`) for reference-style links and complex nested blocks. Supports ATX/Setext headings (`h1`–`h6`) with deduplicated slugified anchor IDs, smart promotion of standalone uppercase headings, emphasis, strikethrough, inline/fenced/indented code, blockquotes, ordered (`start`) / unordered / nested / task lists, horizontal rules, horizontally scrollable tables preserving GFM column alignment, and bare/angle-bracket URL & email autolinks (including uppercase `HTTP`/`WWW`) while preventing nested `<a>` tags.
+- **Pure Kotlin + GFM Markdown engine.** Uses a custom linear-time (`O(n)`) Kotlin block/inline Markdown scanner (`FastMarkdownScanner`) backed by JetBrains' pure-Kotlin Multiplatform `org.jetbrains:markdown` GFM parser (`JetBrainsMarkdownFallback`) for reference-style links, bare URL/email autolinks, link titles, raw HTML blocks, indented code blocks, and complex nested blocks. Supports ATX/Setext headings (`h1`–`h6`) with deduplicated slugified anchor IDs, smart promotion of standalone uppercase headings, emphasis, strikethrough, inline/fenced/indented code, blockquotes, ordered (`start`) / unordered / nested / task lists, horizontal rules, horizontally scrollable tables preserving GFM column alignment, and bare/angle-bracket URL & email autolinks (including uppercase `HTTP`/`WWW`) while preventing nested `<a>` tags.
 - **Defensive sanitization by default.** Raw HTML is escaped and rendered literally, Markdown images render as `[Image: <alt>]` so zero external image requests occur, and links allow only `http:`, `https:`, `ftp:`, `mailto:`, single-slash root-relative (`/`) paths, and `#` fragment anchors (`javascript:`, `data:`, `vbscript:`, `file:`, `//`, control characters, unpaired UTF-16 surrogates, and HTML-entity-encoded bypasses are rejected). External links include `target="_blank" rel="noopener noreferrer"`. Linear-time (`O(n)`) ReDoS delimiter guards protect against pathological emphasis/bracket inputs.
 - **20 WCAG AA reading presets (10 Light, 10 Dark).** Local system font stacks (`sans`, `serif`, `mono`), WCAG AA (`>= 4.5:1`) contrast verified automatically across all 20 themes, `:root` defaults matching `Claude` to prevent cold-load flash, dynamic `<meta name="theme-color">` sync, and seamless cross-mode cycling via carousel drag/arrows, swipe gestures, or `ArrowLeft`/`ArrowRight` shortcuts.
 - **Tunable typography & responsive layout.** Adjustable text size (`S`, `M`, `L`, `XL`), line height (`1.4`–`2.6`), letter spacing (`-0.03em`–`0.15em`), and responsive margins (`12px`–`80px`, capped on mobile viewports), auto-hiding desktop/tablet top shelf with exclusive accordion, `Escape` cascade (close sheet → blur toolbar form control → clear selection → return to paste view), and accessible mobile bottom sheet (`<= 640px`) with scroll lock, backdrop/handle dismissal, and a `Tab`/`Shift+Tab` focus trap reaching the fixed Close pill (`#mobileFab`).
 - **Browser Text-to-Speech (TTS).** Web Speech API state machine with lazy `.reader-chunk` DOM word tokenization, hover-ahead pre-tokenization without skipping chunks, layout-thrash-free word highlighting, reduced-motion- and fast-rate-aware auto-scrolling, click-to-speak (ignoring in-document links/buttons), voice deduplication/sorting, speed controls (`0.5x`–`2.5x` slider + floating player speed chip cycling `0.8x`–`2.0x`), 190-character UTF-16-surrogate-safe chunking, fallback estimation timing when `onboundary` is unavailable, active utterance GC retention, desktop keep-alive, and visibility/pagehide recovery.
-- **Streaming rendering & offline PWA.** Accepts up to **1,000,000 characters**, wraps documents over 10,000 characters in `.reader-chunk` blocks for lazy TTS, paints the first 6,000-character chunk immediately on pastes over 30,000 characters, and streams remaining 18,000-character chunks across animation frames (10 ms budget). A Kotlin/JS Service Worker (`sw.js`) precaches the assembled app shell for offline reopening at both `/` and `/Reader-webapp/`.
+- **Streaming rendering & offline PWA.** Accepts up to **1,000,000 characters**, wraps documents over 10,000 characters in `.reader-chunk` blocks for lazy TTS, paints the first 6,000-character chunk immediately on pastes over 30,000 characters, and streams remaining 18,000-character chunks across animation frames (10 ms budget); documents with reference-style link definitions fall back to a single-pass GFM render (showing the loading overlay above 30,000 characters). A Kotlin/JS Service Worker (`sw.js`) precaches the assembled app shell for offline reopening at both `/` and `/Reader-webapp/`.
 
 ### Deliberately out of scope
 
@@ -21,7 +21,7 @@ Reader Webapp stays focused on ephemeral pasted text and Markdown. It has **no**
 
 | Action | Desktop / Keyboard | Mobile / Touch |
 | --- | --- | --- |
-| Cycle reading preset | `ArrowLeft` / `ArrowRight` (outside form controls), carousel arrows, or drag | Swipe horizontally on reader view or preset carousel |
+| Cycle reading preset | `ArrowLeft` / `ArrowRight` (outside interactive controls or inside the carousel), carousel arrows, card click, or drag | Swipe horizontally on reader prose (ignored on links, code blocks, tables, and controls) or preset carousel |
 | Dismiss / go back | `Escape` (blurs focused toolbar control → clears text selection → returns to paste view) | Tap backdrop, sheet handle, Close pill, or `Escape` to collapse sheet |
 | Reveal top settings shelf | Move pointer near top edge, tap prose, or press `Tab` | Tap floating settings FAB (`#mobileFab`) |
 | Click-to-speak | Open **Speech (TTS)** or start playback, then click any word | Open **Speech (TTS)** or start playback, then tap any word |
@@ -62,6 +62,7 @@ Reader-webapp/
 │       └── ReaderAppE2eTest.kt     # End-to-end desktop, mobile, XSS/ReDoS, streaming, TTS & offline SW checks
 ├── docs/ARCHITECTURE.md
 ├── build.gradle.kts
+├── gradle.properties               # Gradle parallel/cache settings, JVM memory & Yarn flag
 ├── settings.gradle.kts
 ├── CONTRIBUTING.md
 └── LICENSE
@@ -69,7 +70,7 @@ Reader-webapp/
 
 ## Build & Run Locally
 
-Requires **JDK 21** and preinstalled **Node.js 22 + Yarn** (enable Yarn via `corepack enable`; Gradle is configured to use the system Node/Yarn rather than downloading its own).
+Requires **JDK 21** and preinstalled **Node.js 22 + Yarn** (enable Yarn via `corepack enable`; Gradle 8.14.4 + Kotlin 2.4.21 are configured to reuse the system Node/Yarn rather than downloading their own).
 
 ```bash
 # Assemble the production static PWA bundle into build/dist/pwa/

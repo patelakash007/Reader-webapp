@@ -25,7 +25,7 @@ flowchart TD
     TTS --> TTSCtrl["io.reader.tts.TtsController"]
     TTSCtrl --> TTSCore["io.reader.tts.TtsCore"]
     TTS --> Tok["io.reader.tts.DomTokenizer"]
-    TTS --> Ext["io.reader.tts.WebSpeechExternals"]
+    TTS --> Ext["io.reader.tts.WebSpeechSupport"]
 ```
 
 ## Gradle Multi-Module Layout
@@ -34,26 +34,30 @@ flowchart TD
 | --- | --- | --- |
 | `:web-app` (`commonMain`) | JVM + JS | Pure platform-independent domain logic: `io.reader.core` (`AppConstants`, 20 presets, `Models`, `CoreUtils`), `io.reader.markdown` (`FastMarkdownScanner`, `JetBrainsMarkdownFallback` via `org.jetbrains:markdown`, `UrlSanitizer`, `HeadingSlugifier`, 48 `ReservedDomIds`, `MarkdownParser`), and `io.reader.tts` (`TtsCore` chunking/voice resolution/binary search, `TtsBridges` interfaces, and `TtsController` playback state machine) |
 | `:web-app` (`jsMain`) | JS (IR) | Browser adapters (`org.w3c.dom`, `kotlinx.browser`, and `WebSpeechExternals`) for DOM lookup/state (`DomElements`), status/focusability/live announcer (`UiController`), settings/carousel/gestures (`SettingsController`, `PresetCarouselController`), streaming rendering (`ReaderRenderer`), mobile sheet focus trap (`ReaderNavigation`), lazy DOM word tokenization (`DomTokenizer`), Web Speech bridge (`BrowserTtsAdapter`), and `Main`/`App.init()` composition root |
-| `:service-worker` | JVM + JS (`webworker`) | Pure `ServiceWorkerConfig` + `ServiceWorkerLogic` tested on JVM/JS, plus `ServiceWorkerEntry` compiling to `sw.js` with atomic cache-first navigation, dual-key `/` & `/index.html` caching, explicit `RequestInit` construction, and `APP_SHELL` caching (`reader-webapp-shell-v22`) |
-| `:e2e-tests` | JVM (JUnit 5 + Playwright) | Opaque-box Playwright E2E regression suite with an in-process JDK `HttpServer` (`LocalPwaServer`) serving `build/dist/pwa/` simultaneously at `/` and `/Reader-webapp/` |
+| `:service-worker` | JVM + JS (`webworker`) | Pure `ServiceWorkerConfig` + `ServiceWorkerLogic` tested on JVM/JS, plus `ServiceWorkerEntry` compiling to `sw.js` (skipping registration outside `ServiceWorkerGlobalScope`) with atomic cache-first navigation, dual-key `/` & `/index.html` caching, explicit `RequestInit` construction, and `APP_SHELL` caching (`reader-webapp-shell-v22`) |
+| `:e2e-tests` | JVM (JUnit 5 + Playwright) | Opaque-box Playwright E2E regression suite (zero imports from `:web-app` or `:service-worker`) with self-contained `TestFixtures` and an in-process JDK `HttpServer` (`LocalPwaServer`) serving `build/dist/pwa/` simultaneously at `/` and `/Reader-webapp/` with strict RFC 3986 decoding, path/symlink containment, `302` `/Reader-webapp` redirect, and `Cache-Control: no-store` |
 
 ## Build & Distribution Pipeline
 
 - **Root assembly (`assembleDist`):** Defined in `build.gradle.kts`, syncing `:web-app:jsBrowserDistribution` (excluding `**/*.map` and `**/*.LICENSE.txt`) and `sw.js` from `:service-worker:jsBrowserDistribution` into `build/dist/pwa/` with `DuplicatesStrategy.FAIL`.
-- **Tooling & repositories:** `settings.gradle.kts` and `build.gradle.kts` resolve dependencies from Google's Maven Central mirror and configure Kotlin/JS (`NodeJsEnvSpec` and `YarnRootEnvSpec`) with `download = false` to reuse preinstalled Node.js 22 and Yarn. `:e2e-tests` is included conditionally when `e2e-tests/build.gradle.kts` exists.
-- **Startup guard:** `io.reader.app.Main` skips auto-boot when `window.__karma__` is present or `#app` is absent, allowing `jsTest` browser suites to mount isolated DOM fixtures without double-initializing the app.
+- **Tooling & repositories:** `settings.gradle.kts` and `build.gradle.kts` resolve dependencies from Google's Maven Central mirror and configure Kotlin/JS (`NodeJsEnvSpec` and `YarnRootEnvSpec`) with `download = false` to reuse preinstalled Node.js 22 and Yarn. `gradle.properties` enables parallel execution, build caching, and `kotlin.js.yarn=true`. `:e2e-tests` is included conditionally when `e2e-tests/build.gradle.kts` exists.
+- **Startup guards:** `io.reader.app.Main` skips auto-boot when `window.__karma__` is present or `#app` is absent, allowing `jsTest` browser suites to mount isolated DOM fixtures without double-initializing the app. Likewise, `io.reader.sw.ServiceWorkerEntry` skips event binding when not running inside a `ServiceWorkerGlobalScope`.
 
 ## Streaming Markdown & Lazy TTS Architecture
 
-- **Hybrid Markdown parsing:** `MarkdownParser` scans inputs with `FastMarkdownScanner` (`O(n)`) unless reference-style link definitions appear outside fenced code blocks, in which case it delegates to `JetBrainsMarkdownFallback` (`org.jetbrains:markdown` GFM flavour) while applying the same heading ID allocator, image placeholder rendering, HTML escaping, and URL allowlist.
+- **Hybrid Markdown parsing:** Uses a two-tier strategy sharing the same heading ID allocator, `[Image: <alt>]` placeholder rendering, HTML escaping, and URL allowlist:
+  - **Document-level fallback (`MarkdownParser`):** If reference-style link definitions appear outside fenced code blocks, `MarkdownParser` delegates the full document to `JetBrainsMarkdownFallback` (`org.jetbrains:markdown` GFM flavour) with `usesFallback = true`.
+  - **Block/inline-level fallback (`FastMarkdownScanner`):** All other inputs scan linearly (`O(n)`) through `FastMarkdownScanner` while delegating individual complex constructs (indented code blocks, nested/complex blockquotes, loose/complex lists, raw HTML blocks, bare URL/email autolinks, and links with titles or nested links) to `JetBrainsMarkdownFallback` without leaving streaming mode.
 - **Chunked streaming render (`ReaderRenderer`):**
+  - `usesFallback == true` (reference-style link definitions): rendered in a single pass via `JetBrainsMarkdownFallback`, displaying the `#loader` overlay for documents `> 30,000` chars.
   - `<= 10,000` chars: rendered in a single pass.
   - `10,001`–`30,000` chars: rendered synchronously wrapped in `.reader-chunk` containers so TTS can tokenize lazily.
   - `> 30,000` chars (up to `1,000,000`): paints the first `6,000`-char chunk immediately, exposes a `flushRender` callback, and streams remaining `18,000`-char chunks across `requestAnimationFrame` frames within a `10 ms` per-frame budget.
 - **Lazy TTS tokenization & resilience (`DomTokenizer`, `TtsController`, `BrowserTtsAdapter`):**
   - `DomTokenizer.createLazyChunkIndexer` indexes `.reader-chunk` text ranges on demand without mutating DOM spans until needed for highlighting or hover-ahead (`pointerover`) pre-tokenization.
   - Hovering ahead never skips intermediate chunks and avoids redundant `O(n)` snapshot copies on already-tokenized chunks. If TTS reaches the end of currently mounted chunks during streaming, it invokes `flushRender` to materialize remaining chunks.
-  - `BrowserSpeechEngineBridge` retains a strong reference to `activeUtterance` so Chromium/WebKit do not garbage-collect active utterances mid-speech and drop `onend`/`onboundary` callbacks.
+  - `BrowserTtsDomBridge.highlightWord` measures viewport geometry before mutating `classList` to avoid forced synchronous layout thrashing, and `BrowserSpeechEngineBridge` retains a strong reference to `activeUtterance` so Chromium/WebKit do not garbage-collect active utterances mid-speech and drop `onend`/`onboundary` callbacks.
+  - `TtsController` isolates stale callbacks with a monotonic `speechGeneration` counter, uses a 10 s desktop keep-alive and mobile cancel-and-restart pause/resume strategy, and schedules a 15 s `pagehide` cancel timeout.
 
 ## Security, CSP & Zero-Persistence Guarantees
 
@@ -71,5 +75,6 @@ flowchart TD
    - Runs all shared `commonTest` suites inside real headless Chromium **plus** browser-specific DOM suites in `web-app/src/jsTest/`: `DomTokenizerTest` (word wrapping, `<script>`/`<style>` exclusion, re-tokenization idempotency, lazy chunk indexer parity with full DOM tokenization) and `UiControllerTest` (single status banner routing across views, focusability save/restore, loader, and `#liveAnnouncer` reuse).
 3. **Opaque-box Playwright E2E suite (`:e2e-tests:test`):**
    - Exercises the assembled `build/dist/pwa/` bundle end-to-end across desktop (`1365x900`) and mobile (`390x844`) viewports, mocked Web Speech API modes (`NORMAL`, `NO_BOUNDARY`, `SYNC_ERROR`, `UNSUPPORTED`), click-to-speak & link isolation, mid-playback voice switching, dynamic `voiceschanged`, async `synthesis-failed` recovery, global preset shortcuts & form-control isolation, mobile bottom sheet focus trap & dismissal paths, and real offline Service Worker reloads, cache-miss refills, and non-canonical 404 responses at both `/` and `/Reader-webapp/`.
-4. **CI Gate (`.github/workflows/quality-checks.yml`):**
-   - Runs static CSP & no-CDN checks across `commonMain` and `jsMain` sources, builds `assembleDist`, verifies all 9 required files in `build/dist/pwa/`, and runs all JVM, Karma JS browser, and Playwright E2E suites on `ubuntu-24.04`.
+4. **CI Gate & Deployment (`.github/workflows/quality-checks.yml`, `.github/workflows/deploy-pages.yml`):**
+   - `quality-checks.yml` runs static CSP & no-CDN checks across `commonMain` and `jsMain` sources, builds `assembleDist`, verifies all 9 required files in `build/dist/pwa/`, and runs all JVM, Karma JS browser, and Playwright E2E suites on `ubuntu-24.04`.
+   - `deploy-pages.yml` runs `assembleDist` on pushes to `main` (and `workflow_dispatch`) and publishes `build/dist/pwa/` to GitHub Pages.
