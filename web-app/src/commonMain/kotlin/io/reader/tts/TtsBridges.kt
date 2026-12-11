@@ -31,7 +31,8 @@ interface TtsControllerApi {
 
 data class LazyIndexedChunk(
     val startCharOffset: Int,
-    val endCharOffset: Int
+    val endCharOffset: Int,
+    val text: String? = null
 )
 
 interface TtsDomBridge {

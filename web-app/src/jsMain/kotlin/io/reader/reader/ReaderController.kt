@@ -240,9 +240,25 @@ class ReaderController(
 
         ctx.els.readerContent?.let { content ->
             content.addEventListener("click", { ev ->
+                val target = DomUtils.getElementTarget(ev.target) ?: return@addEventListener
+                val anchor = target.closest("""a[href^="#"]""")
+                if (anchor != null) {
+                    val rawHash = anchor.getAttribute("href").orEmpty()
+                    if (rawHash.length > 1) {
+                        val encodedId = rawHash.substring(1)
+                        val targetId = try {
+                            js("decodeURIComponent")(encodedId) as String
+                        } catch (_: Throwable) {
+                            encodedId
+                        }
+                        if (ctx.doc.getElementById(targetId) == null) {
+                            ctx.state.reader.flushRender?.invoke()
+                        }
+                    }
+                    return@addEventListener
+                }
                 if (!isClickToSpeakEnabled()) return@addEventListener
                 if (DomUtils.hasNonCollapsedSelection()) return@addEventListener
-                val target = DomUtils.getElementTarget(ev.target) ?: return@addEventListener
                 if (target.closest("a, button") != null) return@addEventListener
                 val me = ev as? MouseEvent
                 val cx = me?.clientX?.toDouble() ?: -1.0

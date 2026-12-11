@@ -157,7 +157,7 @@ class BrowserTtsDomBridge(private val els: BrowserTtsElements) : TtsDomBridge {
     override fun isLazyMode(): Boolean = lazyIndexer != null
 
     override fun getLazyChunkEntries(): List<LazyIndexedChunk> =
-        lazyIndexer?.chunkEntries?.map { LazyIndexedChunk(it.startCharOffset, it.endCharOffset) } ?: emptyList()
+        lazyIndexer?.chunkEntries?.map { LazyIndexedChunk(it.startCharOffset, it.endCharOffset, it.text) } ?: emptyList()
 
     override fun hasMoreLazyChunks(): Boolean = lazyIndexer?.hasMore() == true
 
@@ -166,7 +166,7 @@ class BrowserTtsDomBridge(private val els: BrowserTtsElements) : TtsDomBridge {
         val entry = indexer.indexNextChunk() ?: return null
         wordSpans = indexer.wordSpans
         wordMeta = indexer.wordMeta
-        return LazyIndexedChunk(entry.startCharOffset, entry.endCharOffset)
+        return LazyIndexedChunk(entry.startCharOffset, entry.endCharOffset, entry.text)
     }
 
     private fun ensureWordSpan(wordIndex: Int): HTMLElement? {
@@ -181,7 +181,7 @@ class BrowserTtsDomBridge(private val els: BrowserTtsElements) : TtsDomBridge {
 
     override fun prepareTokenization(targetWordIndex: Int, flushRender: (() -> Unit)?): TokenizationSnapshot {
         val container = els.readerContent ?: return TokenizationSnapshot(emptyList(), "")
-        val indexer = DomTokenizer.createLazyChunkIndexer(container)
+        val indexer = lazyIndexer ?: DomTokenizer.createLazyChunkIndexer(container)
         if (indexer != null) {
             lazyIndexer = indexer
             val desired = if (targetWordIndex < 0) 0 else targetWordIndex
@@ -196,18 +196,18 @@ class BrowserTtsDomBridge(private val els: BrowserTtsElements) : TtsDomBridge {
                 val clamped = minOf(desired, indexer.wordMeta.lastIndex)
                 ensureWordSpan(clamped)
             }
-            return TokenizationSnapshot(wordMeta.toList(), indexer.text)
+            return TokenizationSnapshot(wordMeta, "")
         }
         flushRender?.invoke()
         lazyIndexer = null
         val res = DomTokenizer.tokenizeReaderDom(container, els.doc)
         wordSpans = res.spans
         wordMeta = res.meta
-        return TokenizationSnapshot(wordMeta.toList(), res.text)
+        return TokenizationSnapshot(wordMeta, res.text)
     }
 
     override fun indexUpToWord(targetWordIndex: Int, flushRender: (() -> Unit)?): TokenizationSnapshot {
-        val indexer = lazyIndexer ?: return TokenizationSnapshot(wordMeta.toList(), "")
+        val indexer = lazyIndexer ?: return TokenizationSnapshot(wordMeta, "")
         indexer.indexUpToWord(targetWordIndex)
         if (indexer.wordMeta.size <= targetWordIndex && flushRender != null) {
             flushRender()
@@ -215,13 +215,21 @@ class BrowserTtsDomBridge(private val els: BrowserTtsElements) : TtsDomBridge {
         }
         wordSpans = indexer.wordSpans
         wordMeta = indexer.wordMeta
-        return TokenizationSnapshot(wordMeta.toList(), indexer.text)
+        return TokenizationSnapshot(wordMeta, "")
     }
 
     override fun preTokenizeChunkElement(chunkElement: Any): Boolean {
-        val indexer = lazyIndexer ?: return false
         val el = chunkElement as? Element ?: return false
-        return indexer.tokenizeElement(el, els.doc)
+        val indexer = lazyIndexer ?: run {
+            val container = els.readerContent ?: return false
+            DomTokenizer.createLazyChunkIndexer(container)?.also { lazyIndexer = it } ?: return false
+        }
+        val didWrap = indexer.tokenizeElement(el, els.doc)
+        if (didWrap) {
+            wordSpans = indexer.wordSpans
+            wordMeta = indexer.wordMeta
+        }
+        return didWrap
     }
 
     override fun findWordIndexAtPoint(chunkElement: Any?, clientX: Double, clientY: Double): Int? {

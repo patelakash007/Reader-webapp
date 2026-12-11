@@ -1,50 +1,40 @@
+import java.io.File
 import java.security.MessageDigest
+import org.gradle.api.DefaultTask
+import org.gradle.api.file.ConfigurableFileCollection
+import org.gradle.api.file.DirectoryProperty
+import org.gradle.api.provider.Property
+import org.gradle.api.tasks.InputFiles
+import org.gradle.api.tasks.Internal
+import org.gradle.api.tasks.OutputDirectory
+import org.gradle.api.tasks.PathSensitive
+import org.gradle.api.tasks.PathSensitivity
+import org.gradle.api.tasks.TaskAction
 
 plugins {
     alias(libs.plugins.kotlin.multiplatform)
 }
 
-val generateSwCacheVersion = tasks.register("generateSwCacheVersion") {
-    group = "build"
-    description = "Generates deterministic SHA-256 cache version from web-app sources and resources"
+abstract class GenerateSwCacheVersionTask : DefaultTask() {
+    @get:InputFiles
+    @get:PathSensitive(PathSensitivity.RELATIVE)
+    abstract val sourceFiles: ConfigurableFileCollection
 
-    val webAppProjectDir = rootProject.projectDir.resolve("web-app")
-    val inputDirs = listOf(
-        webAppProjectDir.resolve("src/commonMain"),
-        webAppProjectDir.resolve("src/jsMain"),
-        webAppProjectDir.resolve("webpack.config.d")
-    )
-    val inputFiles = listOf(
-        webAppProjectDir.resolve("build.gradle.kts"),
-        rootProject.projectDir.resolve("gradle/libs.versions.toml")
-    )
-    val outputDir = layout.buildDirectory.dir("generated/swVersion")
+    @get:Internal
+    abstract val rootDirPath: Property<String>
 
-    inputDirs.filter { it.exists() }.forEach { dir ->
-        inputs.dir(dir).withPathSensitivity(PathSensitivity.RELATIVE)
-    }
-    inputFiles.filter { it.exists() }.forEach { file ->
-        inputs.file(file).withPathSensitivity(PathSensitivity.RELATIVE)
-    }
-    outputs.dir(outputDir)
+    @get:OutputDirectory
+    abstract val outputDir: DirectoryProperty
 
-    doLast {
+    @TaskAction
+    fun generate() {
+        val rootDir = File(rootDirPath.get())
         val digest = MessageDigest.getInstance("SHA-256")
-        val allFiles = mutableListOf<Pair<String, java.io.File>>()
-        for (dir in inputDirs) {
-            if (!dir.exists()) continue
-            dir.walkTopDown().filter { it.isFile }.forEach { file ->
-                val rel = file.relativeTo(rootProject.projectDir).invariantSeparatorsPath
-                allFiles.add(rel to file)
-            }
-        }
-        for (file in inputFiles) {
-            if (file.isFile) {
-                val rel = file.relativeTo(rootProject.projectDir).invariantSeparatorsPath
-                allFiles.add(rel to file)
-            }
-        }
-        allFiles.sortBy { it.first }
+        val allFiles = sourceFiles.files
+            .filter { it.isFile }
+            .map { file -> file.relativeTo(rootDir).invariantSeparatorsPath to file }
+            .sortedBy { it.first }
+
         for ((relPath, file) in allFiles) {
             digest.update(relPath.toByteArray(Charsets.UTF_8))
             digest.update(0)
@@ -62,6 +52,23 @@ val generateSwCacheVersion = tasks.register("generateSwCacheVersion") {
             """.trimIndent() + "\n"
         )
     }
+}
+
+val generateSwCacheVersion = tasks.register<GenerateSwCacheVersionTask>("generateSwCacheVersion") {
+    group = "build"
+    description = "Generates deterministic SHA-256 cache version from web-app sources, resources, and SW config"
+
+    val webAppProjectDir = rootProject.projectDir.resolve("web-app")
+    sourceFiles.from(
+        fileTree(webAppProjectDir.resolve("src/commonMain")),
+        fileTree(webAppProjectDir.resolve("src/jsMain")),
+        fileTree(webAppProjectDir.resolve("webpack.config.d")),
+        webAppProjectDir.resolve("build.gradle.kts"),
+        rootProject.projectDir.resolve("gradle/libs.versions.toml"),
+        layout.projectDirectory.file("src/commonMain/kotlin/io/reader/sw/ServiceWorkerConfig.kt")
+    )
+    rootDirPath.set(rootProject.projectDir.absolutePath)
+    outputDir.set(layout.buildDirectory.dir("generated/swVersion"))
 }
 
 kotlin {
@@ -100,7 +107,7 @@ kotlin {
 
     sourceSets {
         commonMain {
-            kotlin.srcDir(generateSwCacheVersion.map { it.outputs.files.singleFile })
+            kotlin.srcDir(generateSwCacheVersion.flatMap { it.outputDir })
         }
         commonTest.dependencies {
             implementation(kotlin("test"))

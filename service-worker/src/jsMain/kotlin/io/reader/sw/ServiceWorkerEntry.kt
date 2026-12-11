@@ -51,21 +51,32 @@ private class BrowserCacheHandle(private val cache: Cache) : SwCacheHandle {
         try {
             cache.match(url).then(
                 onFulfilled = { res ->
-                    val matched = res as? Response
+                    val handle = try {
+                        (res as? Response)?.let { BrowserResponseHandle(it) }
+                    } catch (err: Throwable) {
+                        console.warn("Service worker cache match response wrap failed.", err)
+                        null
+                    }
                     try {
-                        onDone(if (matched != null) BrowserResponseHandle(matched) else null)
+                        onDone(handle)
                     } catch (err: Throwable) {
                         console.warn("Service worker cache match callback failed.", err)
-                        try {
-                            onDone(null)
-                        } catch (_: Throwable) {
-                        }
                     }
                 },
-                onRejected = { onDone(null) }
+                onRejected = {
+                    try {
+                        onDone(null)
+                    } catch (err: Throwable) {
+                        console.warn("Service worker cache match rejection callback failed.", err)
+                    }
+                }
             )
         } catch (_: Throwable) {
-            onDone(null)
+            try {
+                onDone(null)
+            } catch (err: Throwable) {
+                console.warn("Service worker cache match fallback callback failed.", err)
+            }
         }
     }
 

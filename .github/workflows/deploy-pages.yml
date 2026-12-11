@@ -15,7 +15,7 @@ permissions:
 
 concurrency:
   group: pages
-  cancel-in-progress: true
+  cancel-in-progress: false
 
 jobs:
   build:
@@ -23,39 +23,69 @@ jobs:
       github.event_name == 'workflow_dispatch' ||
       (github.event.workflow_run.event == 'push' && github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
+    outputs:
+      should_deploy: ${{ steps.check_latest.outputs.should_deploy }}
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || github.sha }}
 
+      - name: Verify commit is still latest main
+        id: check_latest
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [[ "${{ github.event_name }}" != "workflow_run" ]]; then
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          latest_sha="$(git ls-remote origin refs/heads/main | awk '{print $1}')"
+          if [[ -z "$latest_sha" ]]; then
+            echo "Unable to resolve refs/heads/main from origin." >&2
+            exit 1
+          fi
+          if [[ "$latest_sha" != "${{ github.event.workflow_run.head_sha }}" ]]; then
+            echo "Skipping stale deploy: ${{ github.event.workflow_run.head_sha }} is superseded by main ($latest_sha)."
+            echo "should_deploy=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "should_deploy=true" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Set up JDK 21
+        if: steps.check_latest.outputs.should_deploy == 'true'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: 21
 
       - name: Set up Node.js & Yarn
+        if: steps.check_latest.outputs.should_deploy == 'true'
         uses: actions/setup-node@v4
         with:
           node-version: 22
 
       - name: Enable Corepack / Yarn
+        if: steps.check_latest.outputs.should_deploy == 'true'
         run: corepack enable
 
       - name: Set up Gradle
+        if: steps.check_latest.outputs.should_deploy == 'true'
         uses: gradle/actions/setup-gradle@v4
 
       - name: Assemble PWA distribution
+        if: steps.check_latest.outputs.should_deploy == 'true'
         run: ./gradlew assembleDist
 
       - name: Upload Pages artifact
+        if: steps.check_latest.outputs.should_deploy == 'true'
         uses: actions/upload-pages-artifact@v3
         with:
           path: build/dist/pwa
 
   deploy:
     needs: build
+    if: needs.build.outputs.should_deploy == 'true'
     runs-on: ubuntu-24.04
     environment:
       name: github-pages

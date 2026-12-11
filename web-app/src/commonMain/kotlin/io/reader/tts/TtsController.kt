@@ -77,6 +77,12 @@ class TtsController(
         session.fullSpokenText = snapshot.fullText
     }
 
+    private fun hasSpokenContent(): Boolean {
+        if (wordMeta.isEmpty()) return false
+        if (session.fullSpokenText.isNotEmpty()) return true
+        return dom.isLazyMode() && dom.getLazyChunkEntries().any { !it.text.isNullOrEmpty() }
+    }
+
     private fun appendNextLazyChunkToSpeech(): Boolean {
         if (!dom.isLazyMode()) return false
         while (true) {
@@ -93,16 +99,20 @@ class TtsController(
                 val next = dom.indexNextLazyChunk() ?: return false
                 val updatedEntries = dom.getLazyChunkEntries()
                 queuedChunkCount = updatedEntries.size
-                // Refresh fullSpokenText & wordMeta snapshot after indexing next chunk
+                // Refresh wordMeta (and fullSpokenText when chunk text isn't carried inline)
                 val refreshed = dom.indexUpToWord(max(0, wordMeta.size - 1), getFlushRender())
                 syncFromSnapshot(refreshed)
                 next
             }
-            val fullText = session.fullSpokenText
-            if (entry.startCharOffset >= fullText.length) continue
-            val safeEnd = min(entry.endCharOffset, fullText.length)
-            if (safeEnd <= entry.startCharOffset) continue
-            val raw = fullText.substring(entry.startCharOffset, safeEnd)
+            val raw: String = if (entry.text != null) {
+                entry.text
+            } else {
+                val fullText = session.fullSpokenText
+                if (entry.startCharOffset >= fullText.length) continue
+                val safeEnd = min(entry.endCharOffset, fullText.length)
+                if (safeEnd <= entry.startCharOffset) continue
+                fullText.substring(entry.startCharOffset, safeEnd)
+            }
             var trimStart = 0
             while (trimStart < raw.length && TtsCore.isWhitespaceAt(raw, trimStart)) trimStart += 1
             if (trimStart >= raw.length) continue
@@ -301,12 +311,40 @@ class TtsController(
     }
 
     fun restartFromWord(index: Int): Boolean {
-        if (!session.supported || session.fullSpokenText.isEmpty() || wordMeta.isEmpty()) return false
+        if (!session.supported || !hasSpokenContent()) return false
         clearPageHideTimer()
         val meta = wordMeta.getOrNull(index)
         val startChar = meta?.startOffset ?: 0
-        chunks = TtsCore.chunkText(session.fullSpokenText.substring(startChar), startChar).toMutableList()
-        queuedChunkCount = if (dom.isLazyMode()) dom.getLazyChunkEntries().size else 0
+        if (dom.isLazyMode()) {
+            val entries = dom.getLazyChunkEntries()
+            val entryIdx = entries.indexOfFirst { startChar < it.endCharOffset }
+            val startEntry = if (entryIdx >= 0) entries[entryIdx] else null
+            val startText = startEntry?.text
+            if (startEntry != null && startText != null) {
+                val localStart = max(0, startChar - startEntry.startCharOffset)
+                val slice = if (localStart < startText.length) startText.substring(localStart) else ""
+                var trimStart = 0
+                while (trimStart < slice.length && TtsCore.isWhitespaceAt(slice, trimStart)) trimStart += 1
+                chunks = if (trimStart < slice.length) {
+                    TtsCore.chunkText(
+                        slice.substring(trimStart),
+                        startEntry.startCharOffset + localStart + trimStart
+                    ).toMutableList()
+                } else {
+                    ArrayList()
+                }
+                queuedChunkCount = entryIdx + 1
+                if (chunks.isEmpty()) {
+                    appendNextLazyChunkToSpeech()
+                }
+            } else {
+                chunks = TtsCore.chunkText(session.fullSpokenText.substring(startChar), startChar).toMutableList()
+                queuedChunkCount = entries.size
+            }
+        } else {
+            chunks = TtsCore.chunkText(session.fullSpokenText.substring(startChar), startChar).toMutableList()
+            queuedChunkCount = 0
+        }
         session.chunkIndex = 0
         session.finishing = false
         session.visibilityInterrupted = false
@@ -342,7 +380,7 @@ class TtsController(
         } else if (dom.isLazyMode() && startWordIndex >= wordMeta.size) {
             syncFromSnapshot(dom.indexUpToWord(startWordIndex, getFlushRender()))
         }
-        if (session.fullSpokenText.isEmpty() || wordMeta.isEmpty()) {
+        if (!hasSpokenContent()) {
             ui.showStatus("No text content available to read.", "info")
             return
         }
@@ -453,7 +491,6 @@ class TtsController(
     override fun onChunkRendered() = Unit
 
     override fun preTokenizeChunkElement(chunkElement: Any): Boolean {
-        if (!dom.isLazyMode()) return false
         val didWrap = dom.preTokenizeChunkElement(chunkElement)
         if (!didWrap) return false
         val refreshed = dom.indexUpToWord(max(0, wordMeta.size - 1), null)

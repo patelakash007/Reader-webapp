@@ -639,4 +639,99 @@ class TtsCoreAndControllerTest {
         assertEquals(speaksBeforeDroppedResume + 1, speech.spoken.size)
         assertEquals(resumesBeforeDroppedResume, speech.resumeCalls)
     }
+
+    @Test
+    fun lazyInlineChunkTextAvoidsFullTextMaterializationAndSupportsPrePlayHover() {
+        val chunkTexts = listOf("Alpha beta ", "gamma delta ", "epsilon zeta")
+        val fullWords = ArrayList<WordSpanRange>()
+        var offset = 0
+        for ((ci, part) in chunkTexts.withIndex()) {
+            var pos = 0
+            while (pos < part.length) {
+                while (pos < part.length && part[pos] == ' ') pos += 1
+                if (pos >= part.length) break
+                val start = pos
+                while (pos < part.length && part[pos] != ' ') pos += 1
+                fullWords.add(WordSpanRange(offset + start, offset + pos, fullWords.size, ci))
+            }
+            offset += part.length
+        }
+
+        val indexedEntries = ArrayList<LazyIndexedChunk>()
+        val indexedWords = ArrayList<WordSpanRange>()
+        var lazyInitialized = false
+        var nextChunkToIndex = 0
+
+        fun indexOne(): LazyIndexedChunk? {
+            if (nextChunkToIndex >= chunkTexts.size) return null
+            val ci = nextChunkToIndex++
+            val part = chunkTexts[ci]
+            val start = indexedEntries.lastOrNull()?.endCharOffset ?: 0
+            val entry = LazyIndexedChunk(start, start + part.length, text = part)
+            indexedEntries.add(entry)
+            indexedWords.addAll(fullWords.filter { it.chunkIndex == ci })
+            return entry
+        }
+
+        val inlineLazyDom = object : TtsDomBridge {
+            override fun hasReaderContent(): Boolean = true
+            override fun prepareTokenization(targetWordIndex: Int, flushRender: (() -> Unit)?): TokenizationSnapshot {
+                lazyInitialized = true
+                while (indexedWords.size <= targetWordIndex && nextChunkToIndex < chunkTexts.size) {
+                    indexOne()
+                }
+                return TokenizationSnapshot(indexedWords, "")
+            }
+            override fun isLazyMode(): Boolean = lazyInitialized
+            override fun getLazyChunkEntries(): List<LazyIndexedChunk> = indexedEntries
+            override fun hasMoreLazyChunks(): Boolean = nextChunkToIndex < chunkTexts.size
+            override fun indexNextLazyChunk(): LazyIndexedChunk? = indexOne()
+            override fun indexUpToWord(targetWordIndex: Int, flushRender: (() -> Unit)?): TokenizationSnapshot {
+                while (indexedWords.size <= targetWordIndex && nextChunkToIndex < chunkTexts.size) {
+                    indexOne()
+                }
+                return TokenizationSnapshot(indexedWords, "")
+            }
+            override fun preTokenizeChunkElement(chunkElement: Any): Boolean {
+                lazyInitialized = true
+                // Simulate hovering chunk 1 before playback starts (indexes chunks 0 and 1)
+                if (nextChunkToIndex < 2) {
+                    while (nextChunkToIndex < 2) indexOne()
+                    return true
+                }
+                return false
+            }
+            override fun findWordIndexAtPoint(chunkElement: Any?, clientX: Double, clientY: Double): Int? = 2
+            override fun highlightWord(wordIndex: Int, prevWordIndex: Int) = Unit
+            override fun clearHighlight(prevWordIndex: Int) = Unit
+            override fun clearTokenization() {
+                lazyInitialized = false
+                indexedEntries.clear()
+                indexedWords.clear()
+                nextChunkToIndex = 0
+            }
+            override fun updatePlaybackUi(state: String, isListenOpen: Boolean) = Unit
+            override fun updateVoicesUi(voices: List<VoiceInfo>, selectedValue: String) = Unit
+            override fun getSelectedVoiceValue(): String = "us-1"
+            override fun getVoiceRateValue(): String = "1.0"
+            override fun setVoiceRateUi(rate: Double, label: String) = Unit
+            override fun getUserLanguage(): String = "en-US"
+        }
+
+        val speech = FakeSpeech()
+        val ctrl = TtsController(TtsSessionState(), FakeUi(), inlineLazyDom, speech, FakeScheduler()) { null }
+
+        // Pre-play hover initializes lazy mode and indexes chunks 0..1 without fullText concatenation
+        assertTrue(ctrl.preTokenizeChunkElement("chunk-1"))
+        assertEquals("", ctrl.session.fullSpokenText)
+        assertEquals(4, ctrl.getWordMeta().size)
+
+        // Starting from word 2 ("gamma" in chunk 1) speaks chunk 1 then chains cleanly into chunk 2
+        ctrl.startSpeech(2)
+        assertEquals(listOf("gamma delta "), speech.spoken)
+        speech.lastCallbacks!!.onEnd()
+        assertEquals(listOf("gamma delta ", "epsilon zeta"), speech.spoken)
+        speech.lastCallbacks!!.onEnd()
+        assertEquals(AppConstants.STATE_IDLE, ctrl.state)
+    }
 }

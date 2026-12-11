@@ -1308,6 +1308,41 @@ internal object FastMarkdownScanner {
         "tbody", "td", "tfoot", "th", "thead", "title", "tr", "track", "ul"
     )
 
+    private fun getHtmlBlockType(src: String, p: Int, lineEnd: Int): Int {
+        if (p + 1 >= lineEnd || src[p] != '<') return 0
+        val next = src[p + 1]
+        if (next == '?') return 3 // Type 3: <? ... ?>
+        if (next == '!') {
+            if (p + 3 < lineEnd && src[p + 2] == '-' && src[p + 3] == '-') return 2 // Type 2: <!-- ... -->
+            if (p + 8 < lineEnd && src.startsWith("<![CDATA[", p)) return 5 // Type 5: <![CDATA[ ... ]]>
+            if (p + 2 < lineEnd && isAsciiLetter(src[p + 2].code)) return 4 // Type 4: <!LETTER ... >
+            return 0
+        }
+        val isClosing = next == '/'
+        val nameStart = if (isClosing) p + 2 else p + 1
+        if (nameStart >= lineEnd || !isAsciiLetter(src[nameStart].code)) return 0
+        var nameEnd = nameStart + 1
+        while (nameEnd < lineEnd && isTagNameChar(src[nameEnd].code)) nameEnd += 1
+        val tagName = src.substring(nameStart, nameEnd).lowercase()
+        val atEnd = nameEnd == lineEnd
+        val delimOkType1 = atEnd || isSpaceOrTab(src[nameEnd].code) || src[nameEnd] == '>'
+        if (!isClosing && delimOkType1 && tagName in HTML_BLOCK_TYPE1_TAGS) return 1
+        val closeGt = src.indexOf('>', p + 1)
+        return if (closeGt != -1 && closeGt < lineEnd) 6 else 0
+    }
+
+    private fun lineClosesHtmlBlock(line: String, type: Int): Boolean = when (type) {
+        1 -> line.contains("</pre>", ignoreCase = true) ||
+            line.contains("</script>", ignoreCase = true) ||
+            line.contains("</style>", ignoreCase = true) ||
+            line.contains("</textarea>", ignoreCase = true)
+        2 -> line.contains("-->")
+        3 -> line.contains("?>")
+        4 -> line.contains(">")
+        5 -> line.contains("]]>")
+        else -> false
+    }
+
     private fun isHtmlBlockInterruptLine(src: String, p: Int, lineEnd: Int): Boolean {
         if (p + 1 >= lineEnd || src[p] != '<') return false
         val next = src[p + 1]
@@ -1732,30 +1767,38 @@ internal object FastMarkdownScanner {
 
                 // 6. Raw HTML block
                 if (ch == 60 && p + 1 < lineEnd) {
-                    val nextC = normalized[p + 1].code
-                    if (nextC in 65..90 || nextC in 97..122 || nextC == 47 || nextC == 33 || nextC == 63) {
-                        val closeGt = normalized.indexOf('>', p + 1)
-                        val isHtmlBlockOpen = nextC == 33 || nextC == 63 || (closeGt != -1 && closeGt < lineEnd)
-                        if (isHtmlBlockOpen) {
-                            val blockStart = lineStart
-                            val blockLine = currentLine
-                            var scanPos = if (lineEnd < len) lineEnd + 1 else len
-                            var scanLines = 1
+                    val htmlBlockType = getHtmlBlockType(normalized, p, lineEnd)
+                    if (htmlBlockType > 0) {
+                        val blockStart = lineStart
+                        val blockLine = currentLine
+                        var scanPos = if (lineEnd < len) lineEnd + 1 else len
+                        var scanLines = 1
+                        if (htmlBlockType in 1..5) {
+                            if (!lineClosesHtmlBlock(normalized.substring(p, lineEnd), htmlBlockType)) {
+                                while (scanPos < len) {
+                                    val nEnd = findLineEnd(scanPos)
+                                    val curLine = normalized.substring(scanPos, nEnd)
+                                    scanPos = if (nEnd < len) nEnd + 1 else len
+                                    scanLines += 1
+                                    if (lineClosesHtmlBlock(curLine, htmlBlockType)) break
+                                }
+                            }
+                        } else {
                             while (scanPos < len) {
                                 val nEnd = findLineEnd(scanPos)
                                 if (normalized.substring(scanPos, nEnd).trim().isEmpty()) break
                                 scanPos = if (nEnd < len) nEnd + 1 else len
                                 scanLines += 1
                             }
-                            pos = scanPos
-                            currentLine += scanLines
-                            return JetBrainsMarkdownFallback.renderBlock(
-                                normalized.substring(blockStart, scanPos),
-                                blockLine,
-                                allocator,
-                                smartHeadings = false
-                            )
                         }
+                        pos = scanPos
+                        currentLine += scanLines
+                        return JetBrainsMarkdownFallback.renderBlock(
+                            normalized.substring(blockStart, scanPos),
+                            blockLine,
+                            allocator,
+                            smartHeadings = false
+                        )
                     }
                 }
 

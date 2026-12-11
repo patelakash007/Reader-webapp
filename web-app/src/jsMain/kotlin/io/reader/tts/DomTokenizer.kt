@@ -24,6 +24,7 @@ internal data class LazyChunkEntry(
     val endWordIndex: Int,
     val startCharOffset: Int,
     val endCharOffset: Int,
+    val text: String,
     var tokenized: Boolean = false
 )
 
@@ -86,6 +87,120 @@ internal object DomTokenizer {
         container.normalize()
     }
 
+    private class TextRunTokenizerState {
+        private var lastBlockElement: Element? = null
+        var currentLen: Int = 0
+            private set
+        private var trailingWhitespace: Boolean = false
+        private var trailingNewlines: Int = 0
+        private var pendingBreak: String = ""
+
+        private fun updateTrailingState(ws: String) {
+            val lastChar = ws[ws.length - 1]
+            trailingWhitespace = TtsCore.isWhitespaceChar(lastChar)
+            trailingNewlines = if (lastChar == '\n') {
+                if (ws.length >= 2 && ws[ws.length - 2] == '\n') 2 else 1
+            } else 0
+        }
+
+        fun processRuns(
+            runs: List<TextRun>,
+            textSb: StringBuilder,
+            onNodeStart: () -> Unit = {},
+            onWhitespace: (ws: String) -> Unit = {},
+            onWord: (wordText: String, startOffset: Int, endOffset: Int) -> Unit,
+            onNodeDone: (textNode: Node) -> Unit = {}
+        ) {
+            for (run in runs) {
+                val textNode = run.node
+                val text = textNode.nodeValue ?: continue
+                if (text.isEmpty()) continue
+                val parentBlock = run.block
+                val afterBr = run.afterBr
+
+                if (!run.nonWs) {
+                    if (currentLen > 0) {
+                        if (afterBr || (pendingBreak == "\n" && (text.contains('\n') || text.contains('\r')))) {
+                            pendingBreak = "\n"
+                        } else if (pendingBreak.isEmpty()) {
+                            pendingBreak = " "
+                        }
+                    }
+                    continue
+                }
+
+                val startsWithWs = TtsCore.isWhitespaceAt(text, 0)
+
+                if (currentLen > 0 && (parentBlock != null || lastBlockElement != null) && parentBlock !== lastBlockElement) {
+                    if (trailingNewlines < 2) {
+                        val needed = 2 - trailingNewlines
+                        textSb.append(if (needed == 2) "\n\n" else "\n")
+                        currentLen += needed
+                        trailingNewlines = 2
+                        trailingWhitespace = true
+                    }
+                    pendingBreak = ""
+                } else if (currentLen > 0 && (afterBr || pendingBreak == "\n")) {
+                    if (trailingNewlines < 1 && !startsWithWs) {
+                        textSb.append('\n')
+                        currentLen += 1
+                        trailingNewlines = 1
+                        trailingWhitespace = true
+                    }
+                    pendingBreak = ""
+                } else if (currentLen > 0 && pendingBreak.isNotEmpty() && !trailingWhitespace && !startsWithWs) {
+                    textSb.append(' ')
+                    currentLen += 1
+                    trailingWhitespace = true
+                    trailingNewlines = 0
+                    pendingBreak = ""
+                } else {
+                    pendingBreak = ""
+                }
+                lastBlockElement = parentBlock
+
+                onNodeStart()
+                val tLen = text.length
+                var i = 0
+                var lastIndex = 0
+
+                while (i < tLen) {
+                    while (i < tLen && TtsCore.isWhitespaceAt(text, i)) i += 1
+                    if (i >= tLen) break
+
+                    if (i > lastIndex) {
+                        val ws = text.substring(lastIndex, i)
+                        textSb.append(ws)
+                        currentLen += ws.length
+                        updateTrailingState(ws)
+                        onWhitespace(ws)
+                    }
+
+                    val wordStartPos = i
+                    while (i < tLen && !TtsCore.isWhitespaceAt(text, i)) i += 1
+                    val wordText = text.substring(wordStartPos, i)
+                    val wordStart = currentLen
+                    textSb.append(wordText)
+                    currentLen += wordText.length
+                    trailingWhitespace = false
+                    trailingNewlines = 0
+                    onWord(wordText, wordStart, currentLen)
+                    lastIndex = i
+                }
+
+                if (lastIndex < tLen) {
+                    val trailing = text.substring(lastIndex)
+                    textSb.append(trailing)
+                    currentLen += trailing.length
+                    updateTrailingState(trailing)
+                    onWhitespace(trailing)
+                }
+
+                onNodeDone(textNode)
+            }
+        }
+    }
+
     fun tokenizeReaderDom(
         container: Element,
         doc: Document,
@@ -101,118 +216,27 @@ internal object DomTokenizer {
         val runs = collectTextRuns(container)
         val spanTemplate = doc.createElement("span") as HTMLElement
         spanTemplate.classList.add("tts-word")
-
-        var lastBlockElement: Element? = null
         val textSb = StringBuilder()
-        var currentLen = 0
-        var trailingWhitespace = false
-        var trailingNewlines = 0
-        var pendingBreak = ""
+        var fragment = doc.createDocumentFragment()
 
-        for (run in runs) {
-            val textNode = run.node
-            val text = textNode.nodeValue ?: continue
-            if (text.isEmpty()) continue
-            val parentBlock = run.block
-            val afterBr = run.afterBr
-
-            if (!run.nonWs) {
-                if (currentLen > 0) {
-                    if (afterBr || (pendingBreak == "\n" && (text.contains('\n') || text.contains('\r')))) {
-                        pendingBreak = "\n"
-                    } else if (pendingBreak.isEmpty()) {
-                        pendingBreak = " "
-                    }
-                }
-                continue
-            }
-
-            val startsWithWs = TtsCore.isWhitespaceAt(text, 0)
-
-            if (currentLen > 0 && (parentBlock != null || lastBlockElement != null) && parentBlock !== lastBlockElement) {
-                if (trailingNewlines < 2) {
-                    val needed = 2 - trailingNewlines
-                    textSb.append(if (needed == 2) "\n\n" else "\n")
-                    currentLen += needed
-                    trailingNewlines = 2
-                    trailingWhitespace = true
-                }
-                pendingBreak = ""
-            } else if (currentLen > 0 && (afterBr || pendingBreak == "\n")) {
-                if (trailingNewlines < 1 && !startsWithWs) {
-                    textSb.append('\n')
-                    currentLen += 1
-                    trailingNewlines = 1
-                    trailingWhitespace = true
-                }
-                pendingBreak = ""
-            } else if (currentLen > 0 && pendingBreak.isNotEmpty() && !trailingWhitespace && !startsWithWs) {
-                textSb.append(' ')
-                currentLen += 1
-                trailingWhitespace = true
-                trailingNewlines = 0
-                pendingBreak = ""
-            } else {
-                pendingBreak = ""
-            }
-            lastBlockElement = parentBlock
-
-            val fragment = doc.createDocumentFragment()
-            val tLen = text.length
-            var i = 0
-            var lastIndex = 0
-
-            while (i < tLen) {
-                while (i < tLen && TtsCore.isWhitespaceAt(text, i)) i += 1
-                if (i >= tLen) break
-
-                if (i > lastIndex) {
-                    val ws = text.substring(lastIndex, i)
-                    fragment.appendChild(doc.createTextNode(ws))
-                    textSb.append(ws)
-                    currentLen += ws.length
-                    val lastChar = ws[ws.length - 1]
-                    trailingWhitespace = TtsCore.isWhitespaceChar(lastChar)
-                    trailingNewlines = if (lastChar == '\n') {
-                        if (ws.length >= 2 && ws[ws.length - 2] == '\n') 2 else 1
-                    } else 0
-                }
-
-                val wordStartPos = i
-                while (i < tLen && !TtsCore.isWhitespaceAt(text, i)) i += 1
-                val wordText = text.substring(wordStartPos, i)
-
+        TextRunTokenizerState().processRuns(
+            runs = runs,
+            textSb = textSb,
+            onNodeStart = { fragment = doc.createDocumentFragment() },
+            onWhitespace = { ws -> fragment.appendChild(doc.createTextNode(ws)) },
+            onWord = { wordText, wordStart, wordEnd ->
                 val span = spanTemplate.cloneNode(false) as HTMLElement
                 val wordIndex = startWordIndex + wordMeta.size
                 span.setAttribute("data-word-idx", wordIndex.toString())
                 span.textContent = wordText
                 fragment.appendChild(span)
-
-                val wordStart = currentLen
-                textSb.append(wordText)
-                currentLen += wordText.length
-                val wordEnd = currentLen
                 wordSpans.add(span)
                 wordMeta.add(WordSpanRange(wordStart, wordEnd, wordIndex))
-                lastIndex = i
-                trailingWhitespace = false
-                trailingNewlines = 0
+            },
+            onNodeDone = { textNode ->
+                textNode.parentNode?.replaceChild(fragment, textNode)
             }
-
-            if (lastIndex < tLen) {
-                val trailing = text.substring(lastIndex)
-                fragment.appendChild(doc.createTextNode(trailing))
-                textSb.append(trailing)
-                currentLen += trailing.length
-                val lastChar = trailing[trailing.length - 1]
-                trailingWhitespace = TtsCore.isWhitespaceChar(lastChar)
-                trailingNewlines = if (lastChar == '\n') {
-                    if (trailing.length >= 2 && trailing[trailing.length - 2] == '\n') 2 else 1
-                } else 0
-            }
-
-            textNode.parentNode?.replaceChild(fragment, textNode)
-        }
+        )
 
         return TokenizedDomResult(wordSpans, wordMeta, textSb.toString())
     }
@@ -224,14 +248,9 @@ internal object DomTokenizer {
         val wordMeta = ArrayList<WordSpanRange>()
         val wordSpans = ArrayList<HTMLElement?>()
 
-        private val fullTextSb = StringBuilder()
-        private var lastBlockElement: Element? = null
-        private var currentLen = 0
-        private var trailingWhitespace = false
-        private var trailingNewlines = 0
-        private var pendingBreak = ""
+        private val state = TextRunTokenizerState()
 
-        val text: String get() = fullTextSb.toString()
+        val text: String get() = chunkEntries.joinToString("") { it.text }
 
         init {
             syncChunkElements()
@@ -258,106 +277,27 @@ internal object DomTokenizer {
 
             val chunkEl = chunkEls[chunkIdx]
             val startWordIndex = wordMeta.size
-            val chunkCharStart = currentLen
+            val chunkCharStart = state.currentLen
+            val chunkSb = StringBuilder()
             val runs = collectTextRuns(chunkEl)
 
-            for (run in runs) {
-                val text = run.node.nodeValue ?: continue
-                if (text.isEmpty()) continue
-                val parentBlock = run.block
-                val afterBr = run.afterBr
-
-                if (!run.nonWs) {
-                    if (currentLen > 0) {
-                        if (afterBr || (pendingBreak == "\n" && (text.contains('\n') || text.contains('\r')))) {
-                            pendingBreak = "\n"
-                        } else if (pendingBreak.isEmpty()) {
-                            pendingBreak = " "
-                        }
-                    }
-                    continue
-                }
-
-                val startsWithWs = TtsCore.isWhitespaceAt(text, 0)
-
-                if (currentLen > 0 && (parentBlock != null || lastBlockElement != null) && parentBlock !== lastBlockElement) {
-                    if (trailingNewlines < 2) {
-                        val needed = 2 - trailingNewlines
-                        fullTextSb.append(if (needed == 2) "\n\n" else "\n")
-                        currentLen += needed
-                        trailingNewlines = 2
-                        trailingWhitespace = true
-                    }
-                    pendingBreak = ""
-                } else if (currentLen > 0 && (afterBr || pendingBreak == "\n")) {
-                    if (trailingNewlines < 1 && !startsWithWs) {
-                        fullTextSb.append('\n')
-                        currentLen += 1
-                        trailingNewlines = 1
-                        trailingWhitespace = true
-                    }
-                    pendingBreak = ""
-                } else if (currentLen > 0 && pendingBreak.isNotEmpty() && !trailingWhitespace && !startsWithWs) {
-                    fullTextSb.append(' ')
-                    currentLen += 1
-                    trailingWhitespace = true
-                    trailingNewlines = 0
-                    pendingBreak = ""
-                } else {
-                    pendingBreak = ""
-                }
-                lastBlockElement = parentBlock
-
-                val tLen = text.length
-                var i = 0
-                var lastIndex = 0
-                while (i < tLen) {
-                    while (i < tLen && TtsCore.isWhitespaceAt(text, i)) i += 1
-                    if (i >= tLen) break
-
-                    if (i > lastIndex) {
-                        val ws = text.substring(lastIndex, i)
-                        fullTextSb.append(ws)
-                        currentLen += ws.length
-                        val lastChar = ws[ws.length - 1]
-                        trailingWhitespace = TtsCore.isWhitespaceChar(lastChar)
-                        trailingNewlines = if (lastChar == '\n') {
-                            if (ws.length >= 2 && ws[ws.length - 2] == '\n') 2 else 1
-                        } else 0
-                    }
-
-                    val wordStartPos = i
-                    while (i < tLen && !TtsCore.isWhitespaceAt(text, i)) i += 1
-                    val wordText = text.substring(wordStartPos, i)
+            state.processRuns(
+                runs = runs,
+                textSb = chunkSb,
+                onWord = { _, wordStart, wordEnd ->
                     val wordIndex = wordMeta.size
-                    val wordStart = currentLen
-                    fullTextSb.append(wordText)
-                    currentLen += wordText.length
-                    wordMeta.add(WordSpanRange(wordStart, currentLen, wordIndex, chunkIdx))
+                    wordMeta.add(WordSpanRange(wordStart, wordEnd, wordIndex, chunkIdx))
                     wordSpans.add(null)
-                    lastIndex = i
-                    trailingWhitespace = false
-                    trailingNewlines = 0
                 }
-
-                if (lastIndex < tLen) {
-                    val trailing = text.substring(lastIndex)
-                    fullTextSb.append(trailing)
-                    currentLen += trailing.length
-                    val lastChar = trailing[trailing.length - 1]
-                    trailingWhitespace = TtsCore.isWhitespaceChar(lastChar)
-                    trailingNewlines = if (lastChar == '\n') {
-                        if (trailing.length >= 2 && trailing[trailing.length - 2] == '\n') 2 else 1
-                    } else 0
-                }
-            }
+            )
 
             val entry = LazyChunkEntry(
                 element = chunkEl,
                 startWordIndex = startWordIndex,
                 endWordIndex = wordMeta.size,
                 startCharOffset = chunkCharStart,
-                endCharOffset = currentLen,
+                endCharOffset = state.currentLen,
+                text = chunkSb.toString(),
                 tokenized = false
             )
             chunkEntries.add(entry)

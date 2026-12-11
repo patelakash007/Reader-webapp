@@ -44,7 +44,7 @@ class DistributionIntegrityTest {
     }
 
     private fun relativeLuminance(hex: String): Double {
-        fun lin(c: Double): Double = if (c <= 0.03928) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
+        fun lin(c: Double): Double = if (c <= 0.04045) c / 12.92 else ((c + 0.055) / 1.055).pow(2.4)
         val (r, g, b) = parseHexRgb(hex)
         return 0.2126 * lin(r) + 0.7152 * lin(g) + 0.0722 * lin(b)
     }
@@ -218,6 +218,9 @@ class DistributionIntegrityTest {
             assertTrue(contrastRatio(text, bg) >= 4.5, "$theme text/bg contrast < 4.5")
             assertTrue(contrastRatio(text, card) >= 4.5, "$theme text/card contrast < 4.5")
             assertTrue(contrastRatio(text2, bg) >= 4.5, "$theme text2/bg contrast < 4.5")
+            assertTrue(contrastRatio(text2, card) >= 4.5, "$theme text2/card contrast < 4.5")
+            assertTrue(contrastRatio(accent, bg) >= 4.5, "$theme accent/bg contrast < 4.5")
+            assertTrue(contrastRatio(accent, card) >= 4.5, "$theme accent/card contrast < 4.5")
             assertTrue(contrastRatio(onAccent, accent) >= 4.5, "$theme on-accent/accent contrast < 4.5")
         }
 

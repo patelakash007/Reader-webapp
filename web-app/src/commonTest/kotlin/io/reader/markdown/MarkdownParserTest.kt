@@ -526,4 +526,32 @@ class MarkdownParserTest {
         val emptyFence = MarkdownParser.parseMarkdownToHtml("```\n```")
         assertEquals("<pre><code></code></pre>\n", emptyFence)
     }
+
+    @Test
+    fun multilineHtmlBlocksWithBlankLinesAndRejectedAutolinkParity() {
+        // CommonMark Type 2 HTML comment with internal blank line stays escaped literally
+        val commentWithBlank = "<!--\nline 1\n\n**not bold**\n-->\n\nAfter comment."
+        val commentHtml = MarkdownParser.parseMarkdownToHtml(commentWithBlank)
+        assertFalse(commentHtml.contains("<strong>"), commentHtml)
+        assertTrue(commentHtml.contains("&lt;!--"), commentHtml)
+        assertTrue(commentHtml.contains("**not bold**"), commentHtml)
+        assertTrue(commentHtml.contains("<p>After comment.</p>"), commentHtml)
+
+        // CommonMark Type 1 <script> block with internal blank line stays escaped literally
+        val scriptWithBlank = "<script>\nconst a = 1;\n\n*not italic*\n</script>\n\nAfter script."
+        val scriptHtml = MarkdownParser.parseMarkdownToHtml(scriptWithBlank)
+        assertFalse(scriptHtml.contains("<script>"), scriptHtml)
+        assertFalse(scriptHtml.contains("<em>"), scriptHtml)
+        assertTrue(scriptHtml.contains("&lt;script&gt;"), scriptHtml)
+        assertTrue(scriptHtml.contains("*not italic*"), scriptHtml)
+        assertTrue(scriptHtml.contains("<p>After script.</p>"), scriptHtml)
+
+        // Rejected angle-bracket autolink preserves escaped angle brackets on both fast and fallback paths
+        val fastRejected = MarkdownParser.parseMarkdownToHtml("Bad <javascript:alert(1)> link")
+        val fallbackRejected = MarkdownParser.parseMarkdownToHtml("Bad <javascript:alert(1)> and https://example.com")
+        assertTrue(fastRejected.contains("&lt;javascript:alert(1)&gt;"), fastRejected)
+        assertTrue(fallbackRejected.contains("&lt;javascript:alert(1)&gt;"), fallbackRejected)
+        assertFalse(fastRejected.contains("href=\"javascript:"), fastRejected)
+        assertFalse(fallbackRejected.contains("href=\"javascript:"), fallbackRejected)
+    }
 }

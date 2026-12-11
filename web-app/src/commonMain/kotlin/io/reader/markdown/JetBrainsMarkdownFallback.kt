@@ -301,7 +301,14 @@ internal object JetBrainsMarkdownFallback {
             ) {
                 val raw = node.getTextInNode(text).toString()
                 val inner = raw.removePrefix("<").removeSuffix(">")
-                val href = if (EMAIL_RE.matches(inner)) "mailto:$inner" else inner
+                val isEmail = EMAIL_RE.matches(inner)
+                val href = if (isEmail) "mailto:$inner" else inner
+                if ((!isEmail && !UrlSanitizer.isAllowedUrlScheme(inner)) ||
+                    UrlSanitizer.normalizeSafeLinkHref(href) == null
+                ) {
+                    visitor.consumeHtml("$noLinkOpen${CoreUtils.escapeHtml(raw)}$noLinkClose")
+                    return
+                }
                 emitSafeAnchor(visitor, href) {
                     visitor.consumeHtml(CoreUtils.escapeHtml(inner))
                 }
