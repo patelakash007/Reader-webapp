@@ -15,7 +15,7 @@ A lightweight, local-first browser reader for copied text and Markdown — writt
 
 ### Deliberately out of scope
 
-Reader Webapp stays focused on ephemeral pasted text and Markdown. It has **no** backend, analytics, file uploads, accounts, or persistence (`localStorage`, `sessionStorage`, IndexedDB, and cookies are never written).
+Reader Webapp is a personal, 100% stateless reader. It has **no** backend, analytics, accounts, or persistence (`localStorage`, `sessionStorage`, IndexedDB, and cookies are never written). See [AGENTS.md](AGENTS.md) for the full Permanent Base and personal rules.
 
 ## Controls & Shortcuts
 
@@ -61,11 +61,11 @@ Reader-webapp/
 │   └── src/test/kotlin/io/reader/e2e/
 │       ├── harness/                # LocalPwaServer (/ & /Reader-webapp/), PlaywrightSupport, TestFixtures
 │       └── ReaderAppE2eTest.kt     # End-to-end desktop, mobile, XSS/ReDoS, streaming, TTS & offline SW checks
+├── AGENTS.md                       # Permanent Base specification, personal bug bar & environment rules
 ├── docs/ARCHITECTURE.md
 ├── build.gradle.kts
 ├── gradle.properties               # Gradle parallel/cache settings, JVM memory & Yarn flag
 ├── settings.gradle.kts
-├── CONTRIBUTING.md
 └── LICENSE
 ```
 
@@ -96,7 +96,7 @@ Open http://localhost:8080/ in your browser.
 ./gradlew assembleDist :e2e-tests:test
 ```
 
-See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for architecture details and [CONTRIBUTING.md](CONTRIBUTING.md) for local browser configuration overrides and maintenance checklists.
+See [AGENTS.md](AGENTS.md) for the Permanent Base, personal bug bar, and environment rules, and [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for architecture details.
 
 ## License
 
