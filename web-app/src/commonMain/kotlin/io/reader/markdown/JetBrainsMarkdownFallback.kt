@@ -106,11 +106,14 @@ internal object JetBrainsMarkdownFallback {
     }
 
     private fun stripInlineSentinel(text: String, sentinel: String): String {
-        return when {
+        val stripped = when {
             text.startsWith("$sentinel ") -> text.substring(sentinel.length + 1)
             text.startsWith(sentinel) -> text.substring(sentinel.length)
+            text.startsWith("<p>$sentinel ") -> "<p>${text.substring(3 + sentinel.length + 1)}"
+            text.startsWith("<p>$sentinel") -> "<p>${text.substring(3 + sentinel.length)}"
             else -> text
         }
+        return if (stripped.contains(sentinel)) stripped.replace(sentinel, "") else stripped
     }
 
     private fun isValidBareAutolinkCandidate(candidate: String): Boolean {
@@ -323,9 +326,14 @@ internal object JetBrainsMarkdownFallback {
                 node: ASTNode
             ) {
                 val raw = node.getTextInNode(text).toString()
+                val isEmail = EMAIL_RE.matches(raw)
+                if (!isEmail && !isValidBareAutolinkCandidate(raw)) {
+                    visitor.consumeHtml(CoreUtils.escapeHtml(raw))
+                    return
+                }
                 val href = when {
                     raw.startsWith("www.", ignoreCase = true) -> "http://$raw"
-                    EMAIL_RE.matches(raw) -> "mailto:$raw"
+                    isEmail -> "mailto:$raw"
                     else -> raw
                 }
                 emitSafeAnchor(visitor, href) {

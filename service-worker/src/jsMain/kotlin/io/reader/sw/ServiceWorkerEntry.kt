@@ -160,6 +160,21 @@ private class BrowserSwEnvironment(private val scopeGlobal: ServiceWorkerGlobalS
         }
     }
 
+    private fun normalizeNavigationResponse(response: Response): Response {
+        val isRedirected = (response.asDynamic().redirected as? Boolean) == true
+        if (!isRedirected || !response.ok) return response
+        return try {
+            val init: dynamic = js("({})")
+            init.status = response.status
+            init.statusText = response.statusText
+            init.headers = response.headers
+            val body: dynamic = response.asDynamic().body
+            js("new Response(body, init)").unsafeCast<Response>()
+        } catch (_: Throwable) {
+            response
+        }
+    }
+
     override fun fetchNetwork(
         request: SwRequestInfo,
         cacheOption: String?,
@@ -177,7 +192,12 @@ private class BrowserSwEnvironment(private val scopeGlobal: ServiceWorkerGlobalS
             scopeGlobal.fetch(reqObj).then(
                 onFulfilled = { response ->
                     try {
-                        onDone(BrowserResponseHandle(response))
+                        val safeResp = if (request.mode == "navigate") {
+                            normalizeNavigationResponse(response)
+                        } else {
+                            response
+                        }
+                        onDone(BrowserResponseHandle(safeResp))
                     } catch (err: Throwable) {
                         onError(err)
                     }

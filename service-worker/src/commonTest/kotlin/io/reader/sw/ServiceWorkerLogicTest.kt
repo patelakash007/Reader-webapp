@@ -467,4 +467,35 @@ class ServiceWorkerLogicTest {
         assertEquals(200, shellResult?.status)
         assertTrue(env.warnings.size > warnCountBeforeShell)
     }
+
+    @Test
+    fun contentHashedCacheNameAndNonCanonicalNavigationPassthrough() {
+        assertTrue(
+            Regex("^reader-webapp-shell-[0-9a-f]{12}$").matches(ServiceWorkerConfig.CACHE_NAME),
+            "Expected content-hashed cache name, got ${ServiceWorkerConfig.CACHE_NAME}"
+        )
+
+        val rootLogic = ServiceWorkerLogic(FakeSwEnv())
+        assertEquals(
+            FetchStrategy.PASSTHROUGH,
+            rootLogic.classifyFetch(SwRequestInfo("https://reader.example.test/missing-page", mode = "navigate"))
+        )
+        assertEquals(
+            FetchStrategy.NAVIGATION,
+            rootLogic.classifyFetch(SwRequestInfo("https://reader.example.test/?q=1#top", mode = "navigate"))
+        )
+
+        val subpathLogic = ServiceWorkerLogic(
+            FakeSwEnv(
+                origin = "https://patelakash007.github.io",
+                scope = "https://patelakash007.github.io/Reader-webapp/"
+            )
+        )
+        assertEquals(
+            FetchStrategy.PASSTHROUGH,
+            subpathLogic.classifyFetch(
+                SwRequestInfo("https://patelakash007.github.io/Reader-webapp/missing-page", mode = "navigate")
+            )
+        )
+    }
 }

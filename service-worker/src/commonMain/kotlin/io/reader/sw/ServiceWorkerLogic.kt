@@ -73,7 +73,7 @@ class ServiceWorkerLogic(private val env: SwEnvironment) {
 
     fun classifyFetch(request: SwRequestInfo): FetchStrategy {
         if (request.mode == "navigate") {
-            return if (isSameOriginGet(request) && request.url.startsWith(env.scope)) {
+            return if (isCanonicalNavigation(request)) {
                 FetchStrategy.NAVIGATION
             } else {
                 FetchStrategy.PASSTHROUGH

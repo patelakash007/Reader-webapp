@@ -110,7 +110,8 @@ class BrowserSpeechEngineBridge : SpeechEngineBridge {
         }
         utterance.onerror = { ev ->
             if (activeUtterance === utterance) activeUtterance = null
-            callbacks.onError(ev.error ?: "unknown")
+            val errorCode = (ev.asDynamic()?.error as? String)?.takeIf { it.isNotEmpty() } ?: "unknown"
+            callbacks.onError(errorCode)
         }
         activeUtterance = utterance
         try {

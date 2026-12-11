@@ -129,7 +129,7 @@ internal object DomTokenizer {
 
             val startsWithWs = TtsCore.isWhitespaceAt(text, 0)
 
-            if (parentBlock != null && lastBlockElement != null && parentBlock !== lastBlockElement) {
+            if (currentLen > 0 && (parentBlock != null || lastBlockElement != null) && parentBlock !== lastBlockElement) {
                 if (trailingNewlines < 2) {
                     val needed = 2 - trailingNewlines
                     textSb.append(if (needed == 2) "\n\n" else "\n")
@@ -280,7 +280,7 @@ internal object DomTokenizer {
 
                 val startsWithWs = TtsCore.isWhitespaceAt(text, 0)
 
-                if (parentBlock != null && lastBlockElement != null && parentBlock !== lastBlockElement) {
+                if (currentLen > 0 && (parentBlock != null || lastBlockElement != null) && parentBlock !== lastBlockElement) {
                     if (trailingNewlines < 2) {
                         val needed = 2 - trailingNewlines
                         fullTextSb.append(if (needed == 2) "\n\n" else "\n")

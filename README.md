@@ -32,7 +32,7 @@ Reader Webapp stays focused on ephemeral pasted text and Markdown. It has **no**
 Reader-webapp/
 ├── .github/workflows/
 │   ├── quality-checks.yml          # CSP/no-CDN check, Gradle KMP build, JVM/Karma tests & Playwright E2E
-│   └── deploy-pages.yml            # Builds build/dist/pwa/ and deploys to GitHub Pages
+│   └── deploy-pages.yml            # Deploys build/dist/pwa/ to GitHub Pages after Quality checks pass on main
 ├── gradle/
 │   ├── libs.versions.toml          # Pinned Kotlin, JetBrains Markdown, JUnit 5 & Playwright versions
 │   └── wrapper/                    # Gradle 8.14.4 wrapper
@@ -51,6 +51,7 @@ Reader-webapp/
 │       ├── jsTest/kotlin/          # Browser DOM tests (DomTokenizerTest, UiControllerTest) via Karma
 │       └── jvmTest/kotlin/         # DistributionIntegrityTest (CSP, no-CDN, 48 IDs, APP_SHELL sync, 20 themes WCAG AA >= 4.5:1, zero persistence)
 ├── service-worker/                 # Kotlin Multiplatform (jvm + js webworker -> sw.js)
+│   ├── karma.config.d/             # Headless Chrome no-sandbox launcher & CHROME_BIN discovery
 │   ├── webpack.config.d/           # target='webworker' & strict-CSP (devtool=false) config
 │   └── src/
 │       ├── commonMain/kotlin/io/reader/sw/ # ServiceWorkerConfig, ServiceWorkerLogic

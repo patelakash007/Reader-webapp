@@ -124,4 +124,18 @@ class DomTokenizerTest {
             assertNull(DomTokenizer.createLazyChunkIndexer(host))
         }
     }
+
+    @Test
+    fun bareTopLevelTextBetweenBlocksGetsParagraphSeparation() {
+        val html = """<div class="reader-chunk"><p>First paragraph</p>&lt;div&gt;raw&lt;/div&gt;<p>Second paragraph</p></div>"""
+        withHost(html) { host ->
+            val fullRes = DomTokenizer.tokenizeReaderDom(host, document)
+            assertEquals("First paragraph\n\n<div>raw</div>\n\nSecond paragraph", fullRes.text)
+        }
+        withHost(html) { lazyHost ->
+            val indexer = assertNotNull(DomTokenizer.createLazyChunkIndexer(lazyHost))
+            while (indexer.hasMore()) indexer.indexNextChunk()
+            assertEquals("First paragraph\n\n<div>raw</div>\n\nSecond paragraph", indexer.text)
+        }
+    }
 }

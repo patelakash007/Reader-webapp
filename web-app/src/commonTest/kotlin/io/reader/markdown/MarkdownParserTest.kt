@@ -464,9 +464,12 @@ class MarkdownParserTest {
         assertFalse(inlineImgHtml.contains("href=\"https://evil.example"), inlineImgHtml)
         assertTrue(inlineImgHtml.contains("""href="https://good.example""""), inlineImgHtml)
 
-        // Empty-host bare URLs stay plain text
-        val emptyHosts = MarkdownParser.parseMarkdownToHtml("Empty hosts: https://, http://! ftp://? www.foo")
+        // Empty-host bare URLs stay plain text while valid www/http URLs still linkify
+        val emptyHosts = MarkdownParser.parseMarkdownToHtml("Empty hosts: https://, http://! ftp://? www.foo WWW.FOO")
         assertFalse(emptyHosts.contains("<a "), emptyHosts)
+        val validWww = MarkdownParser.parseMarkdownToHtml("Valid: www.example.com and WWW.EXAMPLE.ORG")
+        assertTrue(validWww.contains("""href="http://www.example.com""""), validWww)
+        assertTrue(validWww.contains("""href="http://WWW.EXAMPLE.ORG""""), validWww)
 
         // Reference link definitions without space after ]: and with lone CR line endings
         val compactRef = MarkdownParser.createChunkedMarkdownStream("See [ex][ex].\n\n[ex]:https://example.com/compact")
@@ -476,5 +479,51 @@ class MarkdownParserTest {
         val crRef = MarkdownParser.createChunkedMarkdownStream("See [cr][cr].\r\r[cr]: https://example.com/cr")
         assertTrue(crRef.usesFallback)
         assertTrue(crRef.renderAll().contains("""href="https://example.com/cr""""), crRef.renderAll())
+    }
+
+    @Test
+    fun htmlBlockInterruptsParagraphWithoutSentinelLeakOrNestedParagraphs() {
+        val paraHtml = MarkdownParser.parseMarkdownToHtml("Visit https://example.com\n<div>hello</div>")
+        assertFalse(paraHtml.contains('\uE000'), "Sentinel leaked into HTML: $paraHtml")
+        assertFalse(paraHtml.contains("<p><p>"), "Nested <p> emitted: $paraHtml")
+        assertTrue(paraHtml.contains("""href="https://example.com""""), paraHtml)
+        assertTrue(paraHtml.contains("&lt;div&gt;hello&lt;/div&gt;"), paraHtml)
+
+        val commentHtml = MarkdownParser.parseMarkdownToHtml("Visit https://example.com\n<!-- note -->")
+        assertFalse(commentHtml.contains('\uE000'), commentHtml)
+        assertFalse(commentHtml.contains("<p><p>"), commentHtml)
+        assertTrue(commentHtml.contains("&lt;!-- note --&gt;"), commentHtml)
+
+        val quoteHtml = MarkdownParser.parseMarkdownToHtml("> Visit https://example.com\n<div>hello</div>")
+        assertFalse(quoteHtml.contains('\uE000'), quoteHtml)
+        assertFalse(quoteHtml.contains("<p><p>"), quoteHtml)
+        assertTrue(quoteHtml.contains("<blockquote>"), quoteHtml)
+        assertTrue(quoteHtml.contains("&lt;div&gt;hello&lt;/div&gt;"), quoteHtml)
+
+        // Inline tag like <span> on line 2 must NOT interrupt the paragraph
+        val inlineSpan = MarkdownParser.parseMarkdownToHtml("Line one\n<span>inline</span>")
+        assertEquals("<p>Line one\n&lt;span&gt;inline&lt;/span&gt;</p>\n", inlineSpan)
+    }
+
+    @Test
+    fun angleBracketScanningIsLinearTimeAndFastPathMatchesFallbackParity() {
+        val mark = TimeSource.Monotonic.markNow()
+        val anglePayload = "<".repeat(40_000) + ">"
+        val angleHtml = MarkdownParser.parseMarkdownToHtml(anglePayload)
+        assertTrue(angleHtml.contains("&lt;&lt;"))
+
+        val angleDestPayload = "[a](<".repeat(10_000) + "\na>)"
+        val angleDestHtml = MarkdownParser.parseMarkdownToHtml(angleDestPayload)
+        assertTrue(angleDestHtml.isNotEmpty())
+        val elapsedMs = mark.elapsedNow().inWholeMilliseconds
+        assertTrue(elapsedMs < 2_000, "Angle-bracket stress test took ${elapsedMs}ms")
+
+        // Image alt strips inline formatting on fast path just like fallback path
+        val imgFast = MarkdownParser.parseMarkdownToHtml("![see **bold** alt](https://example.com/a.png)")
+        assertTrue(imgFast.contains("[Image: see bold alt]"), imgFast)
+
+        // Empty fenced code block emits empty <code></code> body
+        val emptyFence = MarkdownParser.parseMarkdownToHtml("```\n```")
+        assertEquals("<pre><code></code></pre>\n", emptyFence)
     }
 }

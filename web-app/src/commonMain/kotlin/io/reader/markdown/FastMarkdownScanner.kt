@@ -335,6 +335,7 @@ internal object FastMarkdownScanner {
         var checkedAstCloser = 0
         var checkedUndCloser = 0
         var noCloseAngle = false
+        var nextCloseAngle = -2
         var noCloseComment = false
         var noClosePi = false
         var noCloseCdata = false
@@ -579,15 +580,16 @@ internal object FastMarkdownScanner {
             }
             if (c == 60) {
                 if (i + 1 < len && !noCloseAngle) {
-                    val closeAngle = src.indexOf('>', i + 1)
-                    if (closeAngle == -1) {
-                        noCloseAngle = true
-                    } else {
-                        val inner = src.substring(i + 1, closeAngle)
-                        var validAutolinkChars = inner.isNotEmpty()
+                    if (nextCloseAngle <= i) {
+                        nextCloseAngle = src.indexOf('>', i + 1)
+                        if (nextCloseAngle == -1) noCloseAngle = true
+                    }
+                    val closeAngle = nextCloseAngle
+                    if (closeAngle != -1) {
+                        var validAutolinkChars = closeAngle > i + 1
                         if (validAutolinkChars) {
-                            for (ai in 0 until inner.length) {
-                                val ac = inner[ai].code
+                            for (ai in i + 1 until closeAngle) {
+                                val ac = src[ai].code
                                 if (ac <= 32 || ac == 60 || ac == 127) {
                                     validAutolinkChars = false
                                     break
@@ -595,6 +597,7 @@ internal object FastMarkdownScanner {
                             }
                         }
                         if (validAutolinkChars) {
+                            val inner = src.substring(i + 1, closeAngle)
                             val rawHref = when {
                                 UrlSanitizer.isAllowedUrlScheme(inner) -> inner
                                 inner.contains('@') && EMAIL_AUTOLINK_RE.matches(inner) -> "mailto:$inner"
@@ -717,8 +720,24 @@ internal object FastMarkdownScanner {
                     var hasTitle = false
 
                     if (k < len && src[k] == '<') {
-                        val gt = src.indexOf('>', k + 1)
-                        if (gt != -1 && !src.substring(k + 1, gt).contains('\n')) {
+                        var gt = -1
+                        var pDest = k + 1
+                        while (pDest < len) {
+                            val chDest = src[pDest]
+                            if (chDest == '\\' && pDest + 1 < len) {
+                                pDest += 2
+                                continue
+                            }
+                            if (chDest == '>') {
+                                gt = pDest
+                                break
+                            }
+                            if (chDest == '\n' || chDest == '<') {
+                                break
+                            }
+                            pDest += 1
+                        }
+                        if (gt != -1) {
                             destStart = k + 1
                             destEnd = gt
                             k = gt + 1
@@ -774,8 +793,14 @@ internal object FastMarkdownScanner {
                         flushText(i)
                         val label = src.substring(labelStart, j)
                         if (isImage) {
-                            pushLiteral("[Image: ${CoreUtils.escapeHtml(label.ifEmpty { "image" })}]")
-                            pushPlain(label)
+                            val alt = if (labelSimple) {
+                                label
+                            } else {
+                                parseInlineFast(label, extractPlain = true, inLink = true).plain
+                            }
+                            val trimmedAlt = alt.trim()
+                            pushLiteral("[Image: ${CoreUtils.escapeHtml(trimmedAlt.ifEmpty { "image" })}]")
+                            pushPlain(trimmedAlt)
                         } else {
                             val rawHref = unescapeMarkdownPunctuation(src.substring(destStart, destEnd))
                             val safeHref = UrlSanitizer.normalizeSafeLinkHref(rawHref)
@@ -1272,6 +1297,40 @@ internal object FastMarkdownScanner {
         return aligns
     }
 
+    private val HTML_BLOCK_TYPE1_TAGS: Set<String> = setOf("pre", "script", "style", "textarea")
+    private val HTML_BLOCK_TYPE6_TAGS: Set<String> = setOf(
+        "address", "article", "aside", "base", "basefont", "blockquote", "body", "caption",
+        "center", "col", "colgroup", "dd", "details", "dialog", "dir", "div", "dl", "dt",
+        "fieldset", "figcaption", "figure", "footer", "form", "frame", "frameset",
+        "h1", "h2", "h3", "h4", "h5", "h6", "head", "header", "hr", "html", "iframe",
+        "legend", "li", "link", "main", "menu", "menuitem", "nav", "noframes", "ol",
+        "optgroup", "option", "p", "param", "search", "section", "summary", "table",
+        "tbody", "td", "tfoot", "th", "thead", "title", "tr", "track", "ul"
+    )
+
+    private fun isHtmlBlockInterruptLine(src: String, p: Int, lineEnd: Int): Boolean {
+        if (p + 1 >= lineEnd || src[p] != '<') return false
+        val next = src[p + 1]
+        if (next == '?') return true // Type 3: <?
+        if (next == '!') {
+            if (p + 3 < lineEnd && src[p + 2] == '-' && src[p + 3] == '-') return true // Type 2: <!--
+            if (p + 8 < lineEnd && src.startsWith("<![CDATA[", p)) return true // Type 5: <![CDATA[
+            if (p + 2 < lineEnd && isAsciiLetter(src[p + 2].code)) return true // Type 4: <!LETTER
+            return false
+        }
+        val isClosing = next == '/'
+        var nameStart = if (isClosing) p + 2 else p + 1
+        if (nameStart >= lineEnd || !isAsciiLetter(src[nameStart].code)) return false
+        var nameEnd = nameStart + 1
+        while (nameEnd < lineEnd && isTagNameChar(src[nameEnd].code)) nameEnd += 1
+        val tagName = src.substring(nameStart, nameEnd).lowercase()
+        val atEnd = nameEnd == lineEnd
+        val delimOkType1 = atEnd || isSpaceOrTab(src[nameEnd].code) || src[nameEnd] == '>'
+        if (!isClosing && delimOkType1 && tagName in HTML_BLOCK_TYPE1_TAGS) return true
+        val delimOkType6 = delimOkType1 || (src[nameEnd] == '/' && nameEnd + 1 < lineEnd && src[nameEnd + 1] == '>')
+        return delimOkType6 && tagName in HTML_BLOCK_TYPE6_TAGS
+    }
+
     private fun isBlockStartLine(src: String, lineStart: Int, lineEnd: Int): Boolean {
         var p = lineStart
         var spaces = 0
@@ -1287,6 +1346,7 @@ internal object FastMarkdownScanner {
             if (h == lineEnd || isSpaceOrTab(src[h].code)) return true
         }
         if (ch == 62) return true
+        if (ch == 60 && isHtmlBlockInterruptLine(src, p, lineEnd)) return true
         if (isFenceOpen(src, p, lineEnd) != null) return true
         if (isThematicBreakLine(src, p, lineEnd)) return true
         val lm = parseListMarker(src, p, lineEnd)
@@ -1419,7 +1479,7 @@ internal object FastMarkdownScanner {
                             pos = if (cLineEnd < len) cLineEnd + 1 else len
                             currentLine += 1
                         }
-                        val codeBody = if (codeLines.isNotEmpty()) "${codeLines.joinToString("\n")}\n" else "\n"
+                        val codeBody = if (codeLines.isNotEmpty()) "${codeLines.joinToString("\n")}\n" else ""
                         val langToken = fence.info.takeIf { it.isNotEmpty() }?.split(Regex("\\s+"))?.firstOrNull().orEmpty()
                         val classAttr = if (langToken.isNotEmpty()) " class=\"language-${escapeCodeHtml(langToken)}\"" else ""
                         return "<pre><code$classAttr>${escapeCodeHtml(codeBody)}</code></pre>\n"
