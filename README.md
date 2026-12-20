@@ -22,7 +22,7 @@ A clean, distraction-free personal reading app for your phone and browser — ma
 | Action | Desktop | Mobile |
 | :--- | :--- | :--- |
 | **Switch preset** | Left / Right arrow keys or preset bar | Swipe left or right on the text |
-| **Open settings** | Move mouse to top edge or click the page | Tap the floating settings button |
+| **Open settings** | Move mouse to top edge, click the page, or press `Tab` | Tap the floating settings button |
 | **Go back / close** | Press `Escape` | Tap back, backdrop, or close button |
 | **Tap-to-read (TTS)** | Open Speech or start reading, then click any word | Open Speech or start reading, then tap any word |
 
@@ -37,7 +37,7 @@ A clean, distraction-free personal reading app for your phone and browser — ma
 
 ## Build & Test (Developers)
 
-Built with **Kotlin** (compiled to a lightweight static web app) + HTML/CSS. Requires JDK 21 and Node.js 22 (with Yarn enabled).
+Built with **Kotlin** (compiled to a lightweight static web app) + HTML/CSS. Requires JDK 21 and Node.js 22 with Yarn enabled (`corepack enable`).
 
 ```bash
 # Build the web app
@@ -46,9 +46,17 @@ Built with **Kotlin** (compiled to a lightweight static web app) + HTML/CSS. Req
 # Run it locally
 python3 -m http.server 8080 --directory build/dist/pwa
 
-# Run tests
+# Fast JVM tests
 ./gradlew :web-app:jvmTest :service-worker:jvmTest
+
+# Headless Chrome tests
+./gradlew :web-app:jsBrowserTest :service-worker:jsBrowserTest
+
+# End-to-end Playwright tests (run after assembleDist)
+./gradlew assembleDist :e2e-tests:test
 ```
+
+See [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) for browser overrides and maintenance checklists, and [AGENTS.md](AGENTS.md) for environment and tooling guidelines.
 
 ## License
 
