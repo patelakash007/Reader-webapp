@@ -62,7 +62,7 @@ Reader-webapp/
 │   └── src/test/kotlin/io/reader/e2e/
 │       ├── harness/                # LocalPwaServer, PlaywrightSupport, TestFixtures
 │       └── ReaderAppE2eTest.kt
-├── gradle/libs.versions.toml       # Centralized Kotlin, Markdown, JUnit 5 & Playwright versions
+├── gradle/libs.versions.toml       # Centralized Kotlin, Markdown, JUnit 6 & Playwright versions
 ├── .github/workflows/              # quality-checks.yml and deploy-pages.yml
 ├── AGENTS.md                       # Permanent Base rules, bug bar & environment guidelines
 ├── docs/ARCHITECTURE.md
@@ -134,7 +134,7 @@ python3 -m http.server 8080 --directory build/dist/pwa
 - **Additional E2E options:**
   - `-Dheadless=false` / `-DslowMo=<ms>` — run visually for debugging.
   - `-DdistDir=<path>` — test an alternate distribution directory (`LocalPwaServer` also reads `DIST_DIR` when invoked directly).
-  - `-DincludeTags=...` / `-DexcludeTags=...` — filter JUnit 5 tags (the E2E suite is tagged `@Tag("e2e")`).
+  - `-DincludeTags=...` / `-DexcludeTags=...` — filter JUnit Platform tags (the E2E suite is tagged `@Tag("e2e")`).
 
 ## Maintenance Checklists
 
