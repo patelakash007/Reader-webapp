@@ -1060,8 +1060,8 @@
       border-bottom: none;
       border-top: 1.5px solid color-mix(in srgb, var(--accent) 16%, transparent);
       background: var(--toolbar-bg);
-      backdrop-filter: blur(28px);
-      -webkit-backdrop-filter: blur(28px);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
       box-shadow: 0 -8px 36px rgba(0, 0, 0, 0.14);
     }
 
