@@ -49,12 +49,10 @@ export function init(documentObject = document) {
   if (els.toolbar) ui.setContainerFocusable(els.toolbar, false);
 
   const defaultLineHeight = 1.85;
-  if (els.lineHeightInput) els.lineHeightInput.value = defaultLineHeight;
-  if (els.readerContent) els.readerContent.style.lineHeight = defaultLineHeight;
+  settings.setLineHeight(defaultLineHeight);
 
   const defaultLetterSpacing = -0.015;
-  if (els.letterSpacingInput) els.letterSpacingInput.value = defaultLetterSpacing;
-  if (els.readerContent) els.readerContent.style.letterSpacing = `${defaultLetterSpacing}em`;
+  settings.setLetterSpacing(defaultLetterSpacing);
 
   const defaultMargin = 24;
   if (els.marginInput) els.marginInput.value = defaultMargin;
@@ -64,6 +62,7 @@ export function init(documentObject = document) {
   if (els.voiceRateInput) els.voiceRateInput.value = defaultVoiceRate;
   if (els.voiceRateVal) els.voiceRateVal.textContent = `${defaultVoiceRate.toFixed(1)}x`;
   if (els.audioSpeedBtn) els.audioSpeedBtn.textContent = `${defaultVoiceRate.toFixed(1)}x`;
+  settings.syncSpeedChips(defaultVoiceRate);
 
   tts.initializeVoices();
   pwa.consumeSharedLaunch();

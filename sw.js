@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'reader-webapp-shell-v13';
+const CACHE_NAME = 'reader-webapp-shell-v14';
 const CACHE_PREFIX = 'reader-webapp-';
 const APP_SHELL = [
   './',

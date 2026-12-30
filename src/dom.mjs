@@ -43,8 +43,13 @@ export function collectElements(document) {
     voiceRateInput: document.getElementById('voiceRateInput'),
     voiceRateVal: document.getElementById('voiceRateVal'),
     lineHeightInput: document.getElementById('lineHeightInput'),
+    lineHeightVal: document.getElementById('lineHeightVal'),
     letterSpacingInput: document.getElementById('letterSpacingInput'),
+    letterSpacingVal: document.getElementById('letterSpacingVal'),
     marginInput: document.getElementById('marginInput'),
+    marginVal: document.getElementById('marginVal'),
+    resetTextBtn: document.getElementById('resetTextBtn'),
+    speedChips: Array.from(document.querySelectorAll('[data-speed]')),
     mobileFab: document.getElementById('mobileFab'),
     sheetBackdrop: document.getElementById('sheetBackdrop'),
     bottomSheetHandle: document.getElementById('bottomSheetHandle')

@@ -27,8 +27,8 @@
 
   <main id="inputView">
     <h1 class="brand">Reader</h1>
-    <div class="subtitle">Paste text, share from any app, or open a .md, .txt, or .html file</div>
-    <textarea class="paste-area" id="pasteArea" aria-label="Text to read" placeholder="Paste text here..." autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+    <div class="subtitle">Paste, share, or open .md &middot; .txt &middot; .html</div>
+    <textarea class="paste-area" id="pasteArea" aria-label="Text to read" placeholder="Paste text or Markdown here..." autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
     <div class="controls-row">
       <button class="btn btn-primary" id="readBtn" type="button">Read Text</button>
       <button class="btn btn-secondary" id="pasteReadBtn" type="button">Paste &amp; Read</button>
@@ -36,7 +36,7 @@
         <span>Open File</span>
         <input type="file" id="fileInput" accept=".md,.markdown,.txt,.html,.htm,text/markdown,text/plain,text/html" autocomplete="off">
       </label>
-      <button class="btn btn-secondary" id="clearBtn" type="button" style="display:none;">Clear</button>
+      <button class="btn btn-secondary btn-clear" id="clearBtn" type="button" style="display:none;">Clear</button>
     </div>
     <div class="pwa-install-row">
       <button class="btn btn-install" id="installBtn" type="button" hidden>Install App</button>
@@ -49,18 +49,21 @@
 
     <div id="toolbar">
       <button class="bottom-sheet-handle" id="bottomSheetHandle" type="button" aria-label="Collapse Reading Settings"></button>
+      <div class="sheet-meta-bar">
+        <span class="settings-summary-pill" id="themeSettingsSummary">Claude, Light</span>
+      </div>
 
       <div class="settings-drawer active" id="settingsDrawer" aria-label="Reading settings">
         <section class="settings-section is-open" data-settings-section="theme">
           <button class="settings-section-toggle" type="button" aria-expanded="true" aria-controls="themeSettingsPanel">
-            <span>
-              <span class="settings-section-title">Theme &amp; Presets</span>
-              <span class="settings-section-summary" id="themeSettingsSummary">Claude, Light</span>
-            </span>
-            <span class="settings-section-chevron" aria-hidden="true"></span>
+            <span class="settings-section-title">Theme</span>
           </button>
           <div class="settings-section-panel" id="themeSettingsPanel">
             <div class="settings-panel-inner">
+              <div class="mode-toggle-row" role="group" aria-label="Color mode">
+                <button class="mode-btn active" id="modeLight" type="button" aria-pressed="true"><span aria-hidden="true">&#9728;</span> Light</button>
+                <button class="mode-btn" id="modeDark" type="button" aria-pressed="false"><span aria-hidden="true">&#9790;</span> Dark</button>
+              </div>
               <div class="preset-carousel" id="presetCarousel">
                 <button class="preset-arrow" id="arrowLeft" type="button" aria-label="Previous Preset"><span aria-hidden="true">&#10094;</span></button>
                 <div class="preset-window" id="presetWindow" tabindex="0" role="region" aria-label="Reading preset carousel">
@@ -69,44 +72,45 @@
                 <button class="preset-arrow" id="arrowRight" type="button" aria-label="Next Preset"><span aria-hidden="true">&#10095;</span></button>
               </div>
               <div class="preset-dots" id="presetDots"></div>
-              <div class="mode-toggle-row">
-                <button class="mode-btn active" id="modeLight" type="button" aria-pressed="true"><span aria-hidden="true">&#9728;</span> Light</button>
-                <button class="mode-btn" id="modeDark" type="button" aria-pressed="false"><span aria-hidden="true">&#9790;</span> Dark</button>
-              </div>
             </div>
           </div>
         </section>
 
         <section class="settings-section" data-settings-section="text">
           <button class="settings-section-toggle" type="button" aria-expanded="false" aria-controls="textSettingsPanel">
-            <span>
-              <span class="settings-section-title">Text</span>
-              <span class="settings-section-summary">Size, spacing, margins</span>
-            </span>
-            <span class="settings-section-chevron" aria-hidden="true"></span>
+            <span class="settings-section-title">Text</span>
           </button>
           <div class="settings-section-panel" id="textSettingsPanel" hidden>
             <div class="settings-panel-inner">
-              <div class="size-control-group">
-                <span class="settings-label">Text Size</span>
+              <div class="text-top-row">
                 <div class="size-choice-row" role="group" aria-label="Text size">
                   <button class="tb-btn" data-size="small" type="button" aria-label="Small text size" aria-pressed="false">S</button>
                   <button class="tb-btn active" data-size="medium" type="button" aria-label="Medium text size" aria-pressed="true">M</button>
                   <button class="tb-btn" data-size="large" type="button" aria-label="Large text size" aria-pressed="false">L</button>
                   <button class="tb-btn" data-size="xl" type="button" aria-label="Extra large text size" aria-pressed="false">XL</button>
                 </div>
+                <button class="reset-chip" id="resetTextBtn" type="button" title="Reset text settings">Reset</button>
               </div>
-              <div class="settings-row">
+              <div class="settings-row compact-sliders">
                 <div class="control-item">
-                  <label for="lineHeightInput">Line Height</label>
+                  <div class="control-label-row">
+                    <label for="lineHeightInput">Line</label>
+                    <span class="value-display" id="lineHeightVal">1.85</span>
+                  </div>
                   <input type="range" id="lineHeightInput" min="1.4" max="2.6" step="0.05" value="1.85">
                 </div>
                 <div class="control-item">
-                  <label for="letterSpacingInput">Letter Spacing</label>
+                  <div class="control-label-row">
+                    <label for="letterSpacingInput">Spacing</label>
+                    <span class="value-display" id="letterSpacingVal">-0.015</span>
+                  </div>
                   <input type="range" id="letterSpacingInput" min="-0.03" max="0.15" step="0.005" value="-0.015">
                 </div>
                 <div class="control-item">
-                  <label for="marginInput">Margins</label>
+                  <div class="control-label-row">
+                    <label for="marginInput">Margins</label>
+                    <span class="value-display" id="marginVal">24px</span>
+                  </div>
                   <input type="range" id="marginInput" min="12" max="80" step="4" value="24">
                 </div>
               </div>
@@ -116,11 +120,7 @@
 
         <section class="settings-section" data-settings-section="listen">
           <button class="settings-section-toggle" type="button" aria-expanded="false" aria-controls="listenSettingsPanel">
-            <span>
-              <span class="settings-section-title">Speech (TTS)</span>
-              <span class="settings-section-summary">Voice and speed</span>
-            </span>
-            <span class="settings-section-chevron" aria-hidden="true"></span>
+            <span class="settings-section-title">Listen</span>
           </button>
           <div class="settings-section-panel" id="listenSettingsPanel" hidden>
             <div class="settings-panel-inner">
@@ -128,17 +128,23 @@
                 <button class="tb-btn" id="ttsBtn" type="button" title="Start Read Aloud" aria-label="Start Read Aloud" aria-pressed="false"><span aria-hidden="true">&#x1F50A;</span> Read Aloud</button>
                 <button class="tb-btn" id="ttsStopBtn" type="button" title="Stop Read Aloud" aria-label="Stop Read Aloud" disabled><span aria-hidden="true">&#x23F9;</span> Stop</button>
               </div>
-              <div class="settings-row">
+              <div class="settings-row listen-row">
                 <div class="control-item voice-control">
                   <label for="voiceSelect">Voice</label>
                   <select id="voiceSelect"></select>
                 </div>
-                <div class="control-item">
+                <div class="control-item speed-control">
                   <div class="control-label-row">
-                    <label for="voiceRateInput">Voice Speed</label>
+                    <label for="voiceRateInput">Speed</label>
                     <span class="value-display" id="voiceRateVal">1.0x</span>
                   </div>
                   <input type="range" id="voiceRateInput" min="0.5" max="2.5" step="0.1" value="1.0">
+                  <div class="speed-chips" role="group" aria-label="Quick speech speed">
+                    <button class="speed-chip" data-speed="0.8" type="button">0.8x</button>
+                    <button class="speed-chip active" data-speed="1.0" type="button">1.0x</button>
+                    <button class="speed-chip" data-speed="1.5" type="button">1.5x</button>
+                    <button class="speed-chip" data-speed="2.0" type="button">2.0x</button>
+                  </div>
                 </div>
               </div>
             </div>

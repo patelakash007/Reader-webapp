@@ -10,7 +10,7 @@ import {
 import { clampIndex, clampNumber, getElementTarget } from './utils.mjs';
 import { createPresetCarousel } from './preset-carousel.mjs';
 
-export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobileSheetLayout }) {
+export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobileSheetLayout: _isMobileSheetLayout }) {
   const { els, state, runtime } = context;
   const loadedFonts = runtime.fonts.loaded;
   let initialized = false;
@@ -153,18 +153,17 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
 
   function toggleSettingsSection(section) {
     if (!section) return;
-    const expanded = !section.classList.contains('is-open');
-    setSettingsSectionExpanded(section, expanded);
+    els.settingsSections.forEach(item => {
+      setSettingsSectionExpanded(item, item === section);
+    });
     onResetToolbarTimer();
-    if (expanded && isMobileSheetLayout() && els.toolbar) {
-      window.requestAnimationFrame(() => section.scrollIntoView({ block: 'nearest' }));
-    }
   }
 
   function setLineHeight(value) {
     if (!els.lineHeightInput) return;
     const next = clampNumber(value, 1.85, 1.4, 2.6);
     els.lineHeightInput.value = next;
+    if (els.lineHeightVal) els.lineHeightVal.textContent = next.toFixed(2);
     if (els.readerContent) els.readerContent.style.lineHeight = next;
   }
 
@@ -172,15 +171,38 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
     if (!els.letterSpacingInput) return;
     const next = clampNumber(value, -0.015, -0.03, 0.15);
     els.letterSpacingInput.value = next;
+    if (els.letterSpacingVal) els.letterSpacingVal.textContent = `${next}`;
     if (els.readerContent) els.readerContent.style.letterSpacing = `${next}em`;
   }
 
   function updateMarginStyle(value) {
     if (!els.readerContent) return;
-    let padding = clampNumber(value, 24, 12, 80);
+    const clamped = clampNumber(value, 24, 12, 80);
+    if (els.marginVal) els.marginVal.textContent = `${Math.round(clamped)}px`;
+    let padding = clamped;
     if (typeof window !== 'undefined' && window.innerWidth <= 640) padding = Math.min(padding, 24);
     els.readerContent.style.paddingLeft = `${padding}px`;
     els.readerContent.style.paddingRight = `${padding}px`;
+  }
+
+  function resetTypography() {
+    setSize('medium');
+    setLineHeight(1.85);
+    setLetterSpacing(-0.015);
+    if (els.marginInput) els.marginInput.value = 24;
+    updateMarginStyle(24);
+    onResetToolbarTimer();
+  }
+
+  function syncSpeedChips(rate) {
+    if (!els.speedChips) return;
+    const numeric = parseFloat(rate);
+    els.speedChips.forEach(chip => {
+      const chipRate = parseFloat(chip.getAttribute('data-speed'));
+      const active = Number.isFinite(numeric) && Math.abs(chipRate - numeric) < 0.05;
+      chip.classList.toggle('active', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
   }
 
   function bindEvents() {
@@ -244,6 +266,31 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
     if (els.lineHeightInput) els.lineHeightInput.addEventListener('input', () => setLineHeight(els.lineHeightInput.value));
     if (els.letterSpacingInput) els.letterSpacingInput.addEventListener('input', () => setLetterSpacing(els.letterSpacingInput.value));
     if (els.marginInput) els.marginInput.addEventListener('input', () => updateMarginStyle(els.marginInput.value));
+    if (els.resetTextBtn) els.resetTextBtn.addEventListener('click', resetTypography);
+    if (els.voiceRateInput) {
+      els.voiceRateInput.addEventListener('input', () => syncSpeedChips(els.voiceRateInput.value));
+      els.voiceRateInput.addEventListener('change', () => syncSpeedChips(els.voiceRateInput.value));
+    }
+    if (els.speedChips) {
+      els.speedChips.forEach(chip => {
+        chip.addEventListener('click', () => {
+          const speed = chip.getAttribute('data-speed');
+          if (!els.voiceRateInput || !speed) return;
+          els.voiceRateInput.value = speed;
+          syncSpeedChips(speed);
+          if (typeof Event === 'function') {
+            els.voiceRateInput.dispatchEvent(new Event('input', { bubbles: true }));
+            els.voiceRateInput.dispatchEvent(new Event('change', { bubbles: true }));
+          }
+          onResetToolbarTimer();
+        });
+      });
+    }
+    if (els.audioSpeedBtn) {
+      els.audioSpeedBtn.addEventListener('click', () => {
+        if (els.voiceRateInput) syncSpeedChips(els.voiceRateInput.value);
+      });
+    }
   }
 
   return {
@@ -257,10 +304,12 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
     nextPreset,
     prevPreset,
     resetSettingsSections,
+    resetTypography,
     setLetterSpacing,
     setLineHeight,
     setMode,
     setSize,
+    syncSpeedChips,
     updateMarginStyle,
     updateThemeSettingsSummary
   };
