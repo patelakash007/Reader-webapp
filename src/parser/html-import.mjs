@@ -31,9 +31,23 @@ function convertDomNodeToMarkdown(node, listDepth = 0) {
     const inlineCode = (node.textContent || '').replace(/\r\n?/g, ' ').trim();
     return inlineCode ? `\`${inlineCode}\`` : '';
   }
+  if (tag === 'ul' || tag === 'ol') {
+    const items = Array.from(node.children || []).filter(child => String(child.tagName || '').toLowerCase() === 'li');
+    const indent = '  '.repeat(Math.max(0, listDepth));
+    const rendered = items.map((item, idx) => {
+      const marker = tag === 'ol' ? `${idx + 1}. ` : '- ';
+      const itemBody = Array.from(item.childNodes || [])
+        .map(child => convertDomNodeToMarkdown(child, listDepth + 1))
+        .join('')
+        .trim()
+        .replace(/\n{2,}/g, '\n');
+      return itemBody ? `${indent}${marker}${itemBody}` : '';
+    }).filter(Boolean);
+    return rendered.length ? `\n\n${rendered.join('\n')}\n\n` : '';
+  }
 
   const childrenText = Array.from(node.childNodes || [])
-    .map(child => convertDomNodeToMarkdown(child, tag === 'ul' || tag === 'ol' ? listDepth + 1 : listDepth))
+    .map(child => convertDomNodeToMarkdown(child, listDepth))
     .join('');
 
   if (/^h[1-6]$/.test(tag)) {
@@ -64,20 +78,6 @@ function convertDomNodeToMarkdown(node, listDepth = 0) {
     if (!quote) return '';
     const lines = quote.split('\n').map(line => `> ${line}`).join('\n');
     return `\n\n${lines}\n\n`;
-  }
-  if (tag === 'ul' || tag === 'ol') {
-    const items = Array.from(node.children || []).filter(child => String(child.tagName || '').toLowerCase() === 'li');
-    const indent = '  '.repeat(Math.max(0, listDepth));
-    const rendered = items.map((item, idx) => {
-      const marker = tag === 'ol' ? `${idx + 1}. ` : '- ';
-      const itemBody = Array.from(item.childNodes || [])
-        .map(child => convertDomNodeToMarkdown(child, listDepth + 1))
-        .join('')
-        .trim()
-        .replace(/\n{2,}/g, '\n');
-      return itemBody ? `${indent}${marker}${itemBody}` : '';
-    }).filter(Boolean);
-    return rendered.length ? `\n\n${rendered.join('\n')}\n\n` : '';
   }
   if (tag === 'div' || tag === 'section' || tag === 'article' || tag === 'main' || tag === 'tr') {
     const block = childrenText.trim();

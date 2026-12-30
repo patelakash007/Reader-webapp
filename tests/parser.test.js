@@ -82,6 +82,49 @@ const assert = require('node:assert/strict');
   assert(!extracted.includes('Menu'));
   assert(extracted.includes('First paragraph.'));
   assert(extracted.includes('- Item one'));
+
+  // Deeply nested HTML lists via DOMParser must run in linear time (not exponential)
+  const originalDOMParser = global.DOMParser;
+  try {
+    let visits = 0;
+    const makeListTree = depth => {
+      const textNode = { nodeType: 3, nodeValue: `Level ${depth}` };
+      const li = { nodeType: 1, tagName: 'LI', childNodes: [textNode], children: [] };
+      if (depth > 1) {
+        const subUl = makeListTree(depth - 1);
+        li.childNodes.push(subUl);
+        li.children.push(subUl);
+      }
+      const ul = {
+        nodeType: 1,
+        tagName: 'UL',
+        get childNodes() { visits += 1; return [li]; },
+        children: [li]
+      };
+      return ul;
+    };
+    const rootUl = makeListTree(25);
+    global.DOMParser = class {
+      parseFromString() {
+        return {
+          title: '',
+          body: {
+            nodeType: 1,
+            tagName: 'BODY',
+            childNodes: [rootUl],
+            children: [rootUl],
+            querySelectorAll: () => [],
+            querySelector: () => null
+          }
+        };
+      }
+    };
+    const nestedMd = extractReadableFromHtml('<ul><li>deep</li></ul>');
+    assert(nestedMd.includes('- Level 25') && nestedMd.includes('- Level 1'));
+    assert.equal(visits, 0, 'ul/ol conversion must read children directly once without pre-walking childNodes');
+  } finally {
+    global.DOMParser = originalDOMParser;
+  }
   console.log('✓ HTML import cleaning passed.');
 
   // 3. Text decoding (UTF-8 BOM, UTF-16LE, UTF-16BE, Windows-1252) & limits

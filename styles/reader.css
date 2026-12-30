@@ -149,7 +149,7 @@
   position: fixed;
   top: calc(18px + env(safe-area-inset-top, 0px));
   left: calc(18px + env(safe-area-inset-left, 0px));
-  z-index: 1001;
+  z-index: 999;
   width: 44px;
   height: 44px;
   border-radius: 12px;
@@ -217,5 +217,5 @@
     left: calc(16px + env(safe-area-inset-left, 0px));
     border-radius: 14px;
   }
-  #readerView { padding: var(--reader-toolbar-offset) 0 140px; }
+  #readerView { padding: var(--reader-toolbar-offset) 0 168px; }
 }
