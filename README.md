@@ -14,8 +14,8 @@ A calm, distraction-free reading app for long AI replies, articles, essays, and 
   - **Share to Reader** — when installed on Android, share text from any app directly into Reader.
   - **Open local files in memory** — pick or drag-and-drop `.md`, `.markdown`, `.txt`, `.html`, or `.htm` files (or open them from Android Files). Saved web pages are cleaned automatically into safe Markdown.
 - **Compact 3-tab Reading Settings:**
-  - **Theme** — 20 curated presets (10 Light, 10 Dark) with a swipeable carousel, Light/Dark switcher, and a subtle paper-grain texture.
-  - **Text** — `S` / `M` / `L` / `XL` sizes, live **Line**, **Spacing**, and **Margins** sliders, and a 1-tap **Reset** button.
+  - **Theme** — 20 redesigned presets (**10 Light:** Linen, Atelier, Vellum, Broadsheet, Botanical, Saffron, Porcelain, Wisteria, Draft, Inkwell · **10 Dark:** Ember, Obsidian, Espresso, Abyss, Canopy, Velvet, Terminal, Fjord, Mulberry, Beacon) with swatch previews, a swipeable carousel, Light/Dark switcher, `0.60` Light / `0.30` Dark paper-grain texture, and optically matched font height across all fonts (`font-size-adjust: 0.528`).
+  - **Text** — `S` / `M` / `L` / `XL` sizes, live **Line**, **Spacing**, and **Margins** sliders, and a 1-tap **Reset** button. Your chosen size and spacing stay preserved when switching presets.
   - **Listen** — built-in browser Read Aloud (TTS) with voice selection, speed slider, quick speed chips (`0.8x`, `1.0x`, `1.5x`, `2.0x`), synchronized word highlighting, auto-scroll, and tap-any-word-to-speak.
 - **Safe Markdown rendering:** Supports headings, lists, blockquotes, tables, code blocks, links, and emphasis. Raw HTML is escaped as text, unsafe link schemes are blocked, and images display safe `[Image: alt]` placeholders.
 - **Offline-ready PWA:** Works offline after the first visit, offers an **Install App** button when supported, and shows a **New update ready — Refresh** banner whenever a fresh update is cached.

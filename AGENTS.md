@@ -24,7 +24,7 @@ Never remove, weaken, or violate any of these unless the owner explicitly asks:
 ## Locked-In Features
 
 - **Textured UI:** Keep the noise texture overlay at **`0.60` on Light themes** and **`0.30` on Dark themes** (`body::before` at `z-index: 100` in `style.css`). Never dim or remove it.
-- **20 Reading Presets (10 Light + 10 Dark):** All presets live in `src/constants.mjs` and `style.css`, sharing the same consistent size and spacing (`medium`, line `1.8`, spacing `-0.01`, margin `24px`, max-width `680px`) while changing font voice and colors cleanly — without overriding the user's chosen size/sliders when switching presets.
+- **20 Reading Presets (10 Light + 10 Dark):** All presets live in `src/constants.mjs` and `style.css`, sharing the exact same size and spacing (`medium`, line `1.80`, spacing `-0.01`, margin `24px`, max-width `680px`) plus optically normalized font height (`font-size-adjust: 0.528` and `text-size-adjust: 100%`) while changing font voice and colors cleanly — without overriding the user's chosen size/sliders when switching presets.
 - **Clean, Short 3-Tab Settings:** Compact `Theme` · `Text` · `Listen` tabs with live slider values, 1-tap `Reset`, and quick TTS speed chips. Keep Settings short and clutter-free.
 - **Useful PWA Controls:**
   - **Phone Share (`Share to Reader`)** via `share_target` in `manifest.webmanifest`.
