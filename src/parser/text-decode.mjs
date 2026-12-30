@@ -1,4 +1,4 @@
-export const MAX_EXTRACTED_TEXT_CHARS = 1_000_000;
+const MAX_EXTRACTED_TEXT_CHARS = 1_000_000;
 
 export function decodeTextBuffer(buffer) {
   const bytes = buffer instanceof Uint8Array ? buffer : new Uint8Array(buffer || 0);

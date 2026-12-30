@@ -1,7 +1,7 @@
 export const STATE_IDLE = 'idle';
 export const STATE_PLAYING = 'playing';
 export const STATE_PAUSED = 'paused';
-export const CHUNK_TARGET = 190;
+const CHUNK_TARGET = 190;
 export const WORDS_PER_MIN = 180;
 export const BOUNDARY_FALLBACK_MS = 100;
 export const VOICE_POLL_MS = 250;
