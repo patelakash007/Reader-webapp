@@ -104,10 +104,14 @@ if (missingFiles.length > 0) {
   process.exit(1);
 }
 
-// Parse APP_SHELL in sw.js and validate BOTH directions (no missing files, no stale entries)
+// Parse APP_SHELL in sw.js and validate BOTH directions (no duplicates, no missing files, no stale entries)
 const swSource = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
 const appShellEntries = parseAppShellArray(swSource);
 const appShellSet = new Set(appShellEntries);
+if (appShellSet.size !== appShellEntries.length) {
+  console.error('sw.js APP_SHELL contains duplicate entries.');
+  process.exit(1);
+}
 
 const missingFromShell = requiredFiles.filter(rel => !appShellSet.has(`./${rel}`));
 if (missingFromShell.length > 0) {

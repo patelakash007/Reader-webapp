@@ -348,6 +348,7 @@ export function createTTSEngine(context, { ui, bar }) {
     if (session.state !== STATE_PLAYING) return;
     session.visibilityInterrupted = true;
     stopKeepAliveTimer();
+    stopEstimateTimer();
     if (session.isMobile) {
       session.speechGeneration += 1;
       try { session.synth.cancel(); } catch (_err) {}

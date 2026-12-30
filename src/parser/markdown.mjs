@@ -40,7 +40,7 @@ export function normalizeSafeLinkHref(escapedUrl) {
 }
 
 export function isSmartHeading(trimmed) {
-  if (typeof trimmed !== 'string' || trimmed.length < 3 || trimmed.length > 55) return false;
+  if (typeof trimmed !== 'string' || trimmed.length < 4 || trimmed.length > 55) return false;
   if (/[\r\n]/.test(trimmed)) return false;
   if (!/^[A-Z][A-Z0-9 \t:—–-]{2,55}[A-Z0-9]$/.test(trimmed)) return false;
   if (/^[A-Z0-9]{2,6}(?:[ \t]+(?:AND|OR|&|\/)[ \t]+[A-Z0-9]{2,6})+$/i.test(trimmed)) return false;

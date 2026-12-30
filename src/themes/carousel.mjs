@@ -156,7 +156,7 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
     const element = getElementTarget(target);
     if (!element) return false;
     return Boolean(element.closest([
-      'a', 'button', 'input', 'select', 'textarea', 'label', 'pre', 'code', '[contenteditable]',
+      'a', 'button', 'input', 'select', 'textarea', 'label', 'pre', 'code', '[contenteditable]:not([contenteditable="false"])',
       '[role="button"]', '[role="link"]', '[role="slider"]', '[role="textbox"]', '[role="combobox"]',
       '[role="checkbox"]', '[role="radio"]', '#toolbar', '.audio-player-bar', '#backBtn'
     ].join(',')));
@@ -246,7 +246,7 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
   function isInteractiveShortcutTarget(target) {
     const element = getElementTarget(target);
     if (!element) return false;
-    return Boolean(element.closest('input, select, textarea, button, a, [contenteditable="true"], [role="button"], [role="slider"], [role="textbox"], [role="combobox"]'));
+    return Boolean(element.closest('input, select, textarea, button, a, [contenteditable]:not([contenteditable="false"]), [role="button"], [role="slider"], [role="textbox"], [role="combobox"]'));
   }
 
   function canUseGlobalPresetShortcut(event) {
