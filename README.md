@@ -46,10 +46,11 @@ Use a local server or the hosted app to test service-worker and PWA behavior. Op
 reader-webapp/
 ├── .github/workflows/quality-checks.yml  # CI checks
 ├── icons/                                # PWA icons
-├── scripts/                              # Syntax, browser and PWA test helpers
+├── scripts/                              # Syntax and PWA validation helpers
 ├── tests/                                # Unit, regression, stress and PWA tests
 ├── src/
 │   ├── app.mjs                           # Application initialization
+│   ├── pwa.mjs                           # Share target, local file open, install & update banner
 │   ├── markdown-parser.mjs               # Markdown parsing and safe rendering
 │   ├── reader.mjs                        # Reader flow and rendering coordination
 │   ├── reader-renderer.mjs               # Incremental DOM rendering
@@ -70,34 +71,24 @@ reader-webapp/
 
 ## Tests
 
-Node.js is required. Install the development dependency first:
-
-```bash
-npm ci
-```
-
-Run the main checks:
+Only Node.js is required (zero npm dependencies or browser downloads needed):
 
 ```bash
 npm test
 ```
 
-This runs syntax/import validation, app-shell validation, unit and regression tests, empirical stress tests, and browser-storage cleanup regression tests. CI also runs the pinned ESLint check and browser smoke/deep-regression suites.
+This runs syntax/import validation, PWA manifest and app-shell tests, unit and regression tests, empirical stress tests, and browser-storage cleanup tests.
 
-Additional checks are available:
+Additional checks:
 
 | Command | What it checks |
 | --- | --- |
-| `npm run test:pwa` | PWA app-shell validation and service-worker behavior |
-| `npm run test:smoke` | Browser smoke tests and basic reader interactions |
-| `npm run test:deep` | Deeper browser regression checks |
-| `npm run test:chromium` | Lightweight Chromium-only smoke test |
-| `npm run test:storage` | Legacy browser-storage cleanup and data-isolation regression test |
+| `npm run test:syntax` | JavaScript syntax and ES module import graph |
+| `npm run test:pwa` | PWA app-shell validation, manifest, share target, and local file helpers |
+| `npm run test:unit` | Reader, TTS controller, regression, and storage isolation tests |
+| `npm run test:empirical` | Large-document and TTS highlight stress tests |
+| `npm run test:storage` | Legacy browser-storage cleanup and data-isolation test |
 | `npm run lint` | ESLint check using pinned ESLint 8.57.1 |
-
-The browser tests need Playwright and a compatible browser executable. The scripts look for `BROWSER_EXE`, `PLAYWRIGHT_CHROMIUM_EXECUTABLE`, or `CHROMIUM_EXECUTABLE` if a browser is not found automatically. CI installs Chromium and runs the browser checks.
-
-Browser-test screenshots, HTML captures, and logs are written under `output/browser-smoke/` and are not intended as source files.
 
 ## Privacy and offline behavior
 
