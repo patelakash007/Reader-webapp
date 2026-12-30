@@ -1,6 +1,5 @@
 {
   "name": "reader-webapp",
-  "version": "1.0.0",
   "private": true,
   "description": "Local-first browser reader app.",
   "scripts": {

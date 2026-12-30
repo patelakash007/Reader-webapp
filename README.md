@@ -1,104 +1,108 @@
 # Reader Webapp
 
-A lightweight, local-first reader for copied text and Markdown. Paste content into the app, switch to a reading preset that feels comfortable, and optionally listen with your browser's text-to-speech engine.
+A calm, distraction-free reading app for long AI replies, articles, essays, and notes — built as a lightweight offline PWA with a warm paper-textured UI and **zero storage**.
 
-**Live app:** https://patelakash007.github.io/reader-webapp/
+**Open the app:** https://patelakash007.github.io/Reader-webapp/
+
+---
 
 ## What it does
 
-- **Reads pasted text, shared text, and local files in memory.** Supports one-tap **Paste & Read**, Android **Share to Reader**, drag-and-drop, and opening local `.md`, `.txt`, and `.html` files strictly in memory (zero storage).
-- **Renders Markdown defensively.** Raw HTML is displayed as text, unsafe link targets are rejected, and Markdown images are represented by their alt text rather than loaded as images.
-- **Offers 20 reading presets.** Choose from 10 light and 10 dark presets, and move between presets using the controls or supported swipe gestures.
-- **Lets you tune typography.** Adjust text size, line height, letter spacing, and margins.
-- **Includes browser text-to-speech (TTS).** Use available system voices, adjust the speech rate, and follow narration with word highlighting and automatic scrolling. Voice availability and audio behavior depend on the browser and device.
-- **Works as an installable PWA.** Supports in-app install prompt, automatic "New update ready" refresh banner, Android share & file targets, and offline reopening after the first visit.
+- **Open text your way:**
+  - **Paste & Read** — one tap to read straight from your clipboard.
+  - **Paste manually** — paste plain text or Markdown (up to 1,000,000 characters).
+  - **Share to Reader** — when installed on Android, share text from any app directly into Reader.
+  - **Open local files in memory** — pick or drag-and-drop `.md`, `.markdown`, `.txt`, `.html`, or `.htm` files (or open them from Android Files). Saved web pages are cleaned automatically into safe Markdown.
+- **Compact 3-tab Reading Settings:**
+  - **Theme** — 20 curated presets (10 Light, 10 Dark) with a swipeable carousel, Light/Dark switcher, and a subtle paper-grain texture.
+  - **Text** — `S` / `M` / `L` / `XL` sizes, live **Line**, **Spacing**, and **Margins** sliders, and a 1-tap **Reset** button.
+  - **Listen** — built-in browser Read Aloud (TTS) with voice selection, speed slider, quick speed chips (`0.8x`, `1.0x`, `1.5x`, `2.0x`), synchronized word highlighting, auto-scroll, and tap-any-word-to-speak.
+- **Safe Markdown rendering:** Supports headings, lists, blockquotes, tables, code blocks, links, and emphasis. Raw HTML is escaped as text, unsafe link schemes are blocked, and images display safe `[Image: alt]` placeholders.
+- **Offline-ready PWA:** Works offline after the first visit, offers an **Install App** button when supported, and shows a **New update ready — Refresh** banner whenever a fresh update is cached.
 
-The app accepts up to **1,000,000 characters** of pasted text.
+---
 
-### Deliberately out of scope
+## Privacy & Zero Storage
 
-Reader Webapp stays lightweight and strictly zero-storage: it does **not** include heavy PDF/DOCX extraction, an in-reader editor, bookmarks, exports, saved reading sessions, or persistent preferences. Clearing or reloading the app never saves your reading content or settings.
+Everything runs strictly in your browser's memory:
 
-## Use the app
+- **Nothing is saved** — no accounts, no backend, no analytics, no cookies, no `localStorage`, no `sessionStorage`, and no IndexedDB.
+- **Starts fresh every time** — closing or reloading clears your text and resets preferences.
+- **Zero external CDNs** — all scripts, styles, icons, and the Markdown parser are bundled locally with a strict Content Security Policy.
+- **Shared text stays clean** — incoming Android Share parameters are stripped from the address bar immediately after loading.
 
-1. Open the [live app](https://patelakash007.github.io/reader-webapp/).
-2. Paste text or Markdown into the input area.
-3. Select **Read Text**.
-4. Change the theme and typography in Reading Settings. Open the Speech (TTS) section to listen when your browser supports speech synthesis.
+---
 
 ## Run locally
 
-This is a static web app; there is no build step or backend required for normal use.
+No build step or package installation is needed. Serve the folder with any static HTTP server:
 
 ```bash
-git clone https://github.com/patelakash007/reader-webapp.git
-cd reader-webapp
-python -m http.server 8080
+git clone https://github.com/patelakash007/Reader-webapp.git
+cd Reader-webapp
+python3 -m http.server 8080
 ```
 
-Open http://localhost:8080/ in your browser.
+Then open `http://localhost:8080/` in your browser. *(Use a local server rather than `file://` so ES modules and the service worker work properly.)*
 
-Use a local server or the hosted app to test service-worker and PWA behavior. Opening `index.html` directly with a `file://` URL does not provide the same environment.
-
-## Project layout
-
-```text
-reader-webapp/
-├── .github/workflows/quality-checks.yml  # CI checks
-├── icons/                                # PWA icons
-├── scripts/                              # Syntax and PWA validation helpers
-├── tests/                                # Unit, regression, stress and PWA tests
-├── src/
-│   ├── app.mjs                           # Application initialization
-│   ├── pwa.mjs                           # Share target, local file open, install & update banner
-│   ├── markdown-parser.mjs               # Markdown parsing and safe rendering
-│   ├── reader.mjs                        # Reader flow and rendering coordination
-│   ├── reader-renderer.mjs               # Incremental DOM rendering
-│   ├── reader-navigation.mjs             # Reader and mobile settings navigation
-│   ├── settings.mjs                      # Themes and typography settings
-│   ├── tts-core.mjs                      # Speech text and tokenization helpers
-│   ├── tts-controller.mjs                # Speech playback state and controls
-│   └── ...                               # Shared state, UI and utility modules
-├── vendor/marked.esm.mjs                 # Local Markdown parser
-├── index.html                            # App shell and controls
-├── style.css                             # App styles
-├── script.js                             # Compatibility entry point
-├── sw.js                                 # Service worker
-├── manifest.webmanifest                  # PWA metadata
-├── package.json                          # Test commands and dev dependency
-└── README.md
-```
+---
 
 ## Tests
 
-Only Node.js is required (zero npm dependencies or browser downloads needed):
+Only **Node.js** is required — zero npm dependencies and no browser downloads:
 
 ```bash
 npm test
 ```
 
-This runs syntax/import validation, PWA manifest and app-shell tests, unit and regression tests, empirical stress tests, and browser-storage cleanup tests.
-
-Additional checks:
-
 | Command | What it checks |
 | --- | --- |
+| `npm test` | Full suite: syntax, imports, PWA shell, unit, regression, stress, and storage tests |
 | `npm run test:syntax` | JavaScript syntax and ES module import graph |
-| `npm run test:pwa` | PWA app-shell validation, manifest, share target, and local file helpers |
-| `npm run test:unit` | Reader, TTS controller, regression, and storage isolation tests |
-| `npm run test:empirical` | Large-document and TTS highlight stress tests |
-| `npm run test:storage` | Legacy browser-storage cleanup and data-isolation test |
-| `npm run lint` | ESLint check using pinned ESLint 8.57.1 |
+| `npm run test:pwa` | Manifest, app shell, service worker, Share Target, and local file helpers |
+| `npm run test:unit` | Reader, TTS controller, regression suite, and storage isolation |
+| `npm run test:empirical` | Large-document Markdown and 150,000-word TTS highlight performance |
+| `npm run test:storage` | Legacy browser-storage cleanup and isolation |
+| `npm run lint` | ESLint check across `src/`, `scripts/`, and `tests/` |
 
-## Privacy and offline behavior
+---
 
-Pasted content is processed in the browser; the app has no application backend for receiving or storing reading text. Reading content and settings are not persisted across reloads. The app uses local assets and does not rely on third-party font or script CDNs.
+## Project layout
 
-The service worker caches the static application shell, including the HTML, styles, JavaScript modules, Markdown parser, manifest, and icons. It does not intentionally store pasted reading content as an offline document. Avoid entering sensitive information into any website unless you trust the device, browser session, and hosting environment.
+```text
+Reader-webapp/
+├── index.html                  # Landing view, reader view, and 3-tab settings
+├── style.css                   # 20 themes, paper texture overlay, responsive layout
+├── script.js                   # Module entry loader
+├── sw.js                       # Offline app-shell service worker
+├── manifest.webmanifest        # PWA metadata, share_target, and file_handlers
+├── icons/                      # App icons (standard and maskable)
+├── vendor/marked.esm.mjs       # Local Markdown parser
+├── src/
+│   ├── app.mjs                 # App bootstrap
+│   ├── pwa.mjs                 # Share target, Paste & Read, local files, install & update banner
+│   ├── reader.mjs              # Reader lifecycle and interactions
+│   ├── reader-renderer.mjs     # Incremental rendering
+│   ├── reader-navigation.mjs   # Mobile sheet dialog and focus trap
+│   ├── settings.mjs            # 3-tab settings, typography controls, and reset
+│   ├── preset-carousel.mjs     # Touch/mouse/keyboard preset switcher
+│   ├── markdown-parser.mjs     # Safe Markdown rendering and link sanitization
+│   ├── parser.mjs              # Text decoding and size limits
+│   ├── tts.mjs                 # TTS wiring
+│   ├── tts-core.mjs            # Text chunking, voices, and word offset lookup
+│   ├── tts-controller.mjs      # Playback state machine and highlighting
+│   ├── constants.mjs           # Presets, fonts, and limits
+│   ├── context.mjs             # In-memory app state
+│   ├── dom.mjs                 # DOM references
+│   ├── ui.mjs                  # Status messages, loader, and live announcements
+│   ├── storage.mjs             # Legacy storage cleanup
+│   └── utils.mjs               # Shared helpers
+├── scripts/                    # Syntax and PWA validation scripts
+├── tests/                      # Automated Node test suites
+└── .github/workflows/          # GitHub Actions quality checks
+```
 
-## Contributing
-
-Keep changes focused and consistent with the app's pasted-text/Markdown scope. Create a branch, run the relevant tests, inspect the diff, and open a pull request against `main`.
+---
 
 ## License
 
