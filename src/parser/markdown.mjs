@@ -30,7 +30,10 @@ export function normalizeSafeLinkHref(escapedUrl) {
   if (!isSafe) return null;
 
   try {
-    return escapeHtml(encodeURI(cleanUrl));
+    const encoded = cleanUrl.replace(/(%[0-9A-Fa-f]{2})|([^%]+|%)/g, (_m, validPct, other) => (
+      validPct ? validPct : encodeURI(other)
+    ));
+    return escapeHtml(encoded);
   } catch (_err) {
     return null;
   }

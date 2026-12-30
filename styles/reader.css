@@ -195,7 +195,7 @@
 .reader-status-message {
   position: fixed;
   left: 50%;
-  bottom: calc(24px + env(safe-area-inset-bottom, 0px));
+  bottom: calc(84px + env(safe-area-inset-bottom, 0px));
   transform: translateX(-50%);
   width: min(680px, calc(100vw - 32px));
   margin-top: 0;
@@ -211,7 +211,7 @@
   .reader-content.fs-medium { font-size: 18px; }
   .reader-content.fs-large { font-size: 21px; }
   .reader-content.fs-xl { font-size: 24px; }
-  .reader-status-message { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
+  .reader-status-message { bottom: calc(156px + env(safe-area-inset-bottom, 0px)); }
   .back-btn {
     top: calc(16px + env(safe-area-inset-top, 0px));
     left: calc(16px + env(safe-area-inset-left, 0px));
