@@ -25,7 +25,7 @@ export const lightPresets = [
   { name: 'Vellum', theme: 'vellum', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f4ead5', ink: '#3a2a1a', accent: '#924c14' }, desc: 'Rich sepia paperback' },
   { name: 'Broadsheet', theme: 'broadsheet', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f1eee5', ink: '#1d1d1b', accent: '#8f1d1d' }, desc: 'Classic warm newsprint' },
   { name: 'Botanical', theme: 'botanical', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#eef3ec', ink: '#1a2b20', accent: '#266141' }, desc: 'Calm sage study' },
-  { name: 'Saffron', theme: 'saffron', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#fff9e8', ink: '#382208', accent: '#b35409' }, desc: 'Sunlit golden paper' },
+  { name: 'Saffron', theme: 'saffron', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#fff9e8', ink: '#382208', accent: '#a44a06' }, desc: 'Sunlit golden paper' },
   { name: 'Porcelain', theme: 'porcelain', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f4f7fb', ink: '#142336', accent: '#1d5fa8' }, desc: 'Cool daylight clarity' },
   { name: 'Wisteria', theme: 'wisteria', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f7f2fc', ink: '#2a1b3d', accent: '#6d38b8' }, desc: 'Soft lilac prose' },
   { name: 'Draft', theme: 'draft', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f8f9fa', ink: '#1e242b', accent: '#0d60b8' }, desc: 'Clean slate paper' },
@@ -46,6 +46,6 @@ export const darkPresets = [
 ];
 
 export const textColorMap = {
-  light: { default: null, soft: '#57534e', warm: '#4a2c14', cool: '#1e3a5f', high: '#000000' },
-  dark: { default: null, soft: '#c8c2b8', warm: '#f6e7cb', cool: '#d7e8fb', high: '#ffffff' }
+  light: { default: null, high: '#000000' },
+  dark: { default: null, high: '#ffffff' }
 };

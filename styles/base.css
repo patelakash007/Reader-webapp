@@ -78,14 +78,22 @@ html, body {
   animation: fadeUp 0.3s cubic-bezier(0.16, 1, 0.3, 1) forwards;
 }
 .status-message.show { display: block; }
-.status-message.error { border-color: #b91c1c; color: #b91c1c; background: rgba(185, 28, 28, 0.03); }
-.status-message.success { border-color: var(--ui-positive); color: var(--ui-positive); background: rgba(52, 122, 70, 0.03); }
+.status-message.error {
+  border-color: var(--ui-error);
+  color: var(--ui-error);
+  background: color-mix(in srgb, var(--card) 92%, var(--ui-error));
+}
+.status-message.success {
+  border-color: var(--ui-positive);
+  color: var(--ui-positive);
+  background: color-mix(in srgb, var(--card) 92%, var(--ui-positive));
+}
 
 /* Update Ready Banner */
 .update-banner {
   position: fixed;
   left: 50%;
-  bottom: max(20px, env(safe-area-inset-bottom, 20px));
+  top: max(16px, env(safe-area-inset-top, 16px));
   transform: translateX(-50%);
   z-index: 1050;
   display: inline-flex;

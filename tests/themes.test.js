@@ -60,7 +60,33 @@ function makeClassList() {
   }
   assert(readerCss.includes('font-size-adjust: 0.528;'), 'Reader must lock font-size-adjust: 0.528');
   assert(baseCss.includes('::selection { background: var(--accent); color: var(--on-accent); }'), 'Selection must use --on-accent for dark-mode contrast');
-  console.log('✓ 20 presets, Ember locked typography, 0.50/0.30 texture, and selection contrast verified.');
+  assert(baseCss.includes('color: var(--ui-error);'), 'Error status messages must use theme-aware --ui-error');
+  assert(/\.update-banner\s*\{[^}]*top:\s*max\(/.test(baseCss), 'Update banner must sit at top to avoid overlapping bottom controls');
+
+  // Automated WCAG AA contrast check across all 20 themes
+  const hexToLum = hex => {
+    const clean = hex.replace('#', '');
+    const channels = [0, 2, 4].map(i => {
+      const c = parseInt(clean.slice(i, i + 2), 16) / 255;
+      return c <= 0.03928 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
+    });
+    return 0.2126 * channels[0] + 0.7152 * channels[1] + 0.0722 * channels[2];
+  };
+  const contrast = (a, b) => {
+    const [l1, l2] = [hexToLum(a), hexToLum(b)].sort((x, y) => y - x);
+    return (l1 + 0.05) / (l2 + 0.05);
+  };
+  for (const preset of [...presets.lightPresets, ...presets.darkPresets]) {
+    const rule = themesCss.match(new RegExp(`\\.theme-${preset.theme}\\s*\\{([^}]+)\\}`));
+    assert(rule, `Missing CSS block for .theme-${preset.theme}`);
+    const vars = Object.fromEntries([...rule[1].matchAll(/(--[\w-]+):\s*(#[0-9a-fA-F]{6})/g)].map(([, k, v]) => [k, v]));
+    assert(contrast(vars['--text'], vars['--bg']) >= 7, `${preset.name}: body text contrast too low`);
+    assert(contrast(vars['--on-accent'], vars['--accent']) >= 4.5, `${preset.name}: button/selection contrast too low`);
+    assert(contrast(vars['--accent'], vars['--card']) >= 4.5, `${preset.name}: accent-on-card contrast too low`);
+    assert(contrast(vars['--ui-error'], vars['--card']) >= 4.5, `${preset.name}: --ui-error contrast too low`);
+    assert(contrast(vars['--ui-positive'], vars['--card']) >= 4.5, `${preset.name}: --ui-positive contrast too low`);
+  }
+  console.log('✓ 20 presets, Ember locked typography, 0.50/0.30 texture, and WCAG AA contrast verified.');
 
   // 2. Presets change colors only and preserve user-selected font size + cross-mode wrap
   const originalWindow = global.window;

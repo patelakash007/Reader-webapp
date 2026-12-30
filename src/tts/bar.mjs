@@ -91,7 +91,6 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart, onRes
       const option = document.createElement('option');
       option.value = voice.voiceURI || String(index);
       option.textContent = `${voice.name} (${voice.lang})${voice.default ? ' — default' : ''}`;
-      option.dataset.voiceIndex = String(index);
       els.voiceSelect.appendChild(option);
     });
     const userLanguage = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';

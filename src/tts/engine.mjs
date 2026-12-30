@@ -189,7 +189,6 @@ export function createTTSEngine(context, { ui, bar }) {
 
   function setState(nextState) {
     session.state = nextState;
-    session.isSpeaking = nextState === STATE_PLAYING || nextState === STATE_PAUSED;
     session.pausedAt = nextState === STATE_PAUSED ? (session.pausedAt || Date.now()) : 0;
     bar.renderState(nextState);
   }

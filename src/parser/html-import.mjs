@@ -127,7 +127,7 @@ export function extractReadableFromHtml(htmlString) {
   const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
   const title = titleMatch ? collapseInlineWhitespace(titleMatch[1]).trim() : '';
   const stripped = raw
-    .replace(/<(script|style|noscript|template|svg|iframe|nav|header|footer|aside|form)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+    .replace(/<(script|style|noscript|template|svg|iframe|object|embed|nav|header|footer|aside|form|button)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
     .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lvl, inner) => `\n\n${'#'.repeat(Number(lvl))} ${collapseInlineWhitespace(inner).trim()}\n\n`)
     .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (_m, inner) => `\n- ${collapseInlineWhitespace(inner).trim()}`)
     .replace(/<br\s*\/?>/gi, '\n')

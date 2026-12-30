@@ -52,7 +52,6 @@ export function createAppContext(els) {
         visibilityInterrupted: false,
         speechCanceledWhileHidden: false,
         pausedAt: 0,
-        isSpeaking: false,
         supported: ttsSupported,
         synth: ttsSupported ? window.speechSynthesis : null,
         isMobile: isMobileDevice()
