@@ -205,18 +205,28 @@ const path = require('node:path');
   assert.throws(() => parser.enforceExtractedTextLimit('x'.repeat(1_000_001)), /too much extracted text/);
   console.log('✓ Check 7: Production file helpers and extracted-text limits passed.');
 
+  const styleSource = fs.readFileSync(path.join(__dirname, '../style.css'), 'utf8');
   assert.strictEqual(constants.lightPresets.length, 10);
   assert.strictEqual(constants.darkPresets.length, 10);
   assert.strictEqual(constants.VALID_THEMES.size, 20);
-  const expectedLightNames = ['Claude', 'Zen', 'Stark', 'Book', 'Classic', 'Kindle', 'GitHub', 'Amber', 'Newspaper', 'Lavender'];
-  const expectedDarkNames = ['Night', 'Void', 'Carbon', 'Midnight', 'Obsidian', 'Dracula', 'Nord', 'Catppuccin', 'Forest', 'Ink'];
+  const expectedLightNames = ['Linen', 'Atelier', 'Vellum', 'Broadsheet', 'Botanical', 'Saffron', 'Porcelain', 'Wisteria', 'Draft', 'Inkwell'];
+  const expectedDarkNames = ['Ember', 'Obsidian', 'Espresso', 'Abyss', 'Canopy', 'Velvet', 'Terminal', 'Fjord', 'Mulberry', 'Beacon'];
   assert.deepStrictEqual(constants.lightPresets.map(preset => preset.name), expectedLightNames);
   assert.deepStrictEqual(constants.darkPresets.map(preset => preset.name), expectedDarkNames);
   [...constants.lightPresets, ...constants.darkPresets].forEach(preset => {
-    assert(constants.VALID_THEMES.has(preset.theme));
-    assert(preset.name && preset.font && preset.theme && preset.color && preset.desc);
+    assert(constants.VALID_THEMES.has(preset.theme), `Unknown theme ${preset.theme}`);
+    assert(constants.VALID_FONTS.has(preset.font), `Unknown font ${preset.font}`);
+    assert(constants.VALID_SIZES.has(preset.size), `Unknown size ${preset.size}`);
+    assert(styleSource.includes(`.theme-${preset.theme} {`), `style.css missing .theme-${preset.theme}`);
+    assert(preset.name && preset.desc && preset.color);
+    assert(typeof preset.lineHeight === 'number' && preset.lineHeight >= 1.4 && preset.lineHeight <= 2.6);
+    assert(typeof preset.letterSpacing === 'number' && preset.letterSpacing >= -0.03 && preset.letterSpacing <= 0.15);
+    assert(typeof preset.margin === 'number' && preset.margin >= 12 && preset.margin <= 80);
+    assert(typeof preset.maxWidth === 'number' && preset.maxWidth >= 540 && preset.maxWidth <= 820);
+    assert(preset.swatch && preset.swatch.bg && preset.swatch.ink && preset.swatch.accent);
   });
-  console.log('✓ Check 8: Production preset and theme inventory passed.');
+  assert(/body::before\s*\{[^}]*opacity:\s*0\.50;/.test(styleSource), '0.50 noise texture overlay must remain intact');
+  console.log('✓ Check 8: Production preset, theme, typography, and 0.50 texture inventory passed.');
 
   console.log('----------------------------------------------------');
   console.log('ALL UNIT & INTEGRATION TESTS PASSED SUCCESSFULLY!');

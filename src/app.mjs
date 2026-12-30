@@ -44,19 +44,8 @@ export function init(documentObject = document) {
   settings.resetSettingsSections();
   context.state.smartHeadings = true;
   settings.setMode('light', { presetIndex: 0, resetTimer: false });
-  settings.setSize('medium');
   reader.toggleClearBtn();
   if (els.toolbar) ui.setContainerFocusable(els.toolbar, false);
-
-  const defaultLineHeight = 1.85;
-  settings.setLineHeight(defaultLineHeight);
-
-  const defaultLetterSpacing = -0.015;
-  settings.setLetterSpacing(defaultLetterSpacing);
-
-  const defaultMargin = 24;
-  if (els.marginInput) els.marginInput.value = defaultMargin;
-  settings.updateMarginStyle(defaultMargin);
 
   const defaultVoiceRate = 1.0;
   if (els.voiceRateInput) els.voiceRateInput.value = defaultVoiceRate;

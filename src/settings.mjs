@@ -52,7 +52,7 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
 
 
   function setFont(font) {
-    const nextFont = VALID_FONTS.has(font) ? font : 'sans';
+    const nextFont = VALID_FONTS.has(font) ? font : 'editorial';
     const config = fontMap[nextFont];
     if (!config) return;
     ensureFontLoaded(nextFont);
@@ -63,13 +63,19 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
   }
 
   function setTheme(theme) {
-    const nextTheme = VALID_THEMES.has(theme) ? theme : 'claude';
+    const nextTheme = VALID_THEMES.has(theme) ? theme : 'linen';
     if (typeof document !== 'undefined' && document.body?.classList) {
       Array.from(document.body.classList)
         .filter(className => className.startsWith('theme-'))
         .forEach(className => document.body.classList.remove(className));
       document.body.classList.add(`theme-${nextTheme}`);
     }
+  }
+
+  function updateThemeColorMeta(color) {
+    if (!color || typeof document === 'undefined' || typeof document.querySelector !== 'function') return;
+    const meta = document.querySelector('meta[name="theme-color"]');
+    if (meta) meta.setAttribute('content', color);
   }
 
   function applyTextColor(color) {
@@ -85,6 +91,24 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
     applyTextColor(state.currentTextColor);
   }
 
+  function setMaxWidth(maxWidth) {
+    if (!els.readerContent || !els.readerContent.style) return;
+    const safeWidth = clampNumber(maxWidth, 680, 540, 820);
+    els.readerContent.style.maxWidth = `${Math.round(safeWidth)}px`;
+  }
+
+  function applyPresetTypography(preset) {
+    if (!preset) return;
+    if (preset.size) setSize(preset.size);
+    if (preset.lineHeight !== undefined) setLineHeight(preset.lineHeight);
+    if (preset.letterSpacing !== undefined) setLetterSpacing(preset.letterSpacing);
+    if (preset.margin !== undefined) {
+      if (els.marginInput) els.marginInput.value = preset.margin;
+      updateMarginStyle(preset.margin);
+    }
+    if (preset.maxWidth !== undefined) setMaxWidth(preset.maxWidth);
+  }
+
   function applyPreset(index, options = {}) {
     const list = getPresets();
     const safeIndex = clampIndex(index, list.length);
@@ -94,6 +118,8 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
     setFont(preset.font);
     setTheme(preset.theme);
     setTextColor(preset.color);
+    applyPresetTypography(preset);
+    if (preset.swatch && preset.swatch.bg) updateThemeColorMeta(preset.swatch.bg);
     setTrackPosition(safeIndex, options.animate !== false);
     updateDots();
     updatePresetA11y();
@@ -120,13 +146,17 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
   function setSize(size) {
     if (!els.readerContent) return;
     const nextSize = VALID_SIZES.has(size) ? size : 'medium';
-    els.readerContent.classList.remove('fs-small', 'fs-medium', 'fs-large', 'fs-xl');
-    els.readerContent.classList.add(`fs-${nextSize}`);
-    document.querySelectorAll('[data-size]').forEach(button => {
-      const active = button.getAttribute('data-size') === nextSize;
-      button.classList.toggle('active', active);
-      button.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
+    if (els.readerContent.classList) {
+      els.readerContent.classList.remove('fs-small', 'fs-medium', 'fs-large', 'fs-xl');
+      els.readerContent.classList.add(`fs-${nextSize}`);
+    }
+    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
+      document.querySelectorAll('[data-size]').forEach(button => {
+        const active = button.getAttribute('data-size') === nextSize;
+        button.classList.toggle('active', active);
+        button.setAttribute('aria-pressed', active ? 'true' : 'false');
+      });
+    }
   }
 
   function setSettingsSectionExpanded(section, expanded) {
@@ -186,11 +216,17 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
   }
 
   function resetTypography() {
-    setSize('medium');
-    setLineHeight(1.85);
-    setLetterSpacing(-0.015);
-    if (els.marginInput) els.marginInput.value = 24;
-    updateMarginStyle(24);
+    const preset = getPresets()[state.currentPresetIndex];
+    if (preset) {
+      applyPresetTypography(preset);
+    } else {
+      setSize('medium');
+      setLineHeight(1.9);
+      setLetterSpacing(-0.01);
+      if (els.marginInput) els.marginInput.value = 28;
+      updateMarginStyle(28);
+      setMaxWidth(660);
+    }
     onResetToolbarTimer();
   }
 

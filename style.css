@@ -1,38 +1,42 @@
   :root {
-    --bg: #fbfaf8;
-    --card: #f2efe9;
-    --text: #1c1b1a;
-    --text2: #6e6a62;
-    --accent: #9a3524;
-    --ui-positive: #347a46;
-    --toolbar-bg: rgba(251, 250, 248, 0.85);
-    --body-font: Georgia, 'Times New Roman', serif;
-    --heading-weight: 500;
-    --reader-text-color: #1c1b1a;
+    --bg: #faf6ef;
+    --card: #efe8dc;
+    --text: #261e18;
+    --text2: #6d5e52;
+    --accent: #a23b26;
+    --on-accent: #ffffff;
+    --ui-positive: #2d6a3e;
+    --toolbar-bg: rgba(250, 246, 239, 0.94);
+    --body-font: Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif;
+    --heading-weight: 600;
+    --reader-text-color: #261e18;
     --reader-toolbar-offset: 248px;
     --reader-focus-offset: 80px;
   }
 
-  .theme-dark { --bg: #1a1a1a; --card: #2a2520; --text: #f5f0e8; --text2: #b0a898; --accent: #9a3524; --ui-positive: #4caf50; --toolbar-bg: rgba(40,35,30,0.95); --reader-text-color: #f5f0e8; }
-  .theme-paper { --bg: #faf8f3; --card: #f0ece4; --text: #2c1810; --text2: #6b5b50; --accent: #c45c26; --ui-positive: #2e7d32; --toolbar-bg: rgba(240,236,228,0.95); --reader-text-color: #2c1810; }
-  .theme-cream { --bg: #fbfaf8; --card: #f2efe9; --text: #1c1b1a; --text2: #6e6a62; --accent: #9a3524; --ui-positive: #347a46; --toolbar-bg: rgba(251,250,248,0.95); --reader-text-color: #1c1b1a; }
-  .theme-ink { --bg: #0f172a; --card: #1e293b; --text: #e2e8f0; --text2: #94a3b8; --accent: #38bdf8; --ui-positive: #4ade80; --toolbar-bg: rgba(30,41,59,0.95); --reader-text-color: #e2e8f0; }
-  .theme-midnight { --bg: #0a0a0f; --card: #14141f; --text: #d4d4e0; --text2: #8888a0; --accent: #a78bfa; --ui-positive: #4ade80; --toolbar-bg: rgba(20,20,31,0.95); --reader-text-color: #d4d4e0; }
-  .theme-amber { --bg: #fffbeb; --card: #fef3c7; --text: #451a03; --text2: #92400e; --accent: #b45309; --ui-positive: #2e7d32; --toolbar-bg: rgba(254,243,199,0.95); --reader-text-color: #451a03; }
-  .theme-forest { --bg: #1c2e1c; --card: #243824; --text: #e2e8d8; --text2: #8faa80; --accent: #6b9e5e; --ui-positive: #4ade80; --toolbar-bg: rgba(36,56,36,0.95); --reader-text-color: #e2e8d8; }
-  .theme-claude { --bg: #faf8f5; --card: #f5f2ed; --text: #2d2a26; --text2: #6b6560; --accent: #8b5e3c; --ui-positive: #2e7d32; --toolbar-bg: rgba(245,242,237,0.95); --reader-text-color: #2d2a26; }
-  .theme-kindle { --bg: #f4ecd8; --card: #ebe0c8; --text: #5c4b37; --text2: #786854; --accent: #8b6914; --ui-positive: #2e7d32; --toolbar-bg: rgba(235,224,200,0.95); --reader-text-color: #5c4b37; }
-  .theme-obsidian { --bg: #1e1e1e; --card: #2d2d2d; --text: #d4d4d4; --text2: #858585; --accent: #7ee787; --ui-positive: #4ade80; --toolbar-bg: rgba(45,45,45,0.95); --reader-text-color: #d4d4d4; }
-  .theme-github { --bg: #ffffff; --card: #f6f8fa; --text: #24292f; --text2: #656d76; --accent: #0969da; --ui-positive: #2e7d32; --toolbar-bg: rgba(246,248,250,0.95); --reader-text-color: #24292f; }
-  .theme-dracula { --bg: #282a36; --card: #44475a; --text: #f8f8f2; --text2: #6272a4; --accent: #bd93f9; --ui-positive: #50fa7b; --toolbar-bg: rgba(68,71,90,0.95); --reader-text-color: #f8f8f2; }
-  .theme-nord { --bg: #2e3440; --card: #3b4252; --text: #d8dee9; --text2: #81a1c1; --accent: #88c0d0; --ui-positive: #a3be8c; --toolbar-bg: rgba(59,66,82,0.95); --reader-text-color: #d8dee9; }
-  .theme-catppuccin { --bg: #1e1e2e; --card: #302d41; --text: #cdd6f4; --text2: #a6adc8; --accent: #f5c2e7; --ui-positive: #a6e3a1; --toolbar-bg: rgba(48,45,65,0.95); --reader-text-color: #cdd6f4; }
-  .theme-zen { --bg: #ffffff; --card: #f8f8f8; --text: #1a1a1a; --text2: #666666; --accent: #1a1a1a; --ui-positive: #2e7d32; --toolbar-bg: rgba(248,248,248,0.95); --reader-text-color: #1a1a1a; }
-  .theme-stark { --bg: #ffffff; --card: #f0f0f0; --text: #000000; --text2: #333333; --accent: #000000; --ui-positive: #2e7d32; --toolbar-bg: rgba(240,240,240,0.95); --reader-text-color: #000000; }
-  .theme-newspaper { --bg: #f0ece0; --card: #e5dfd0; --text: #2b2b2b; --text2: #5a5a5a; --accent: #8b0000; --ui-positive: #2e7d32; --toolbar-bg: rgba(229,223,208,0.95); --reader-text-color: #2b2b2b; }
-  .theme-lavender { --bg: #f5f0ff; --card: #ebe0ff; --text: #3a1a5a; --text2: #6a4a8a; --accent: #7c3aed; --ui-positive: #2e7d32; --toolbar-bg: rgba(235,224,255,0.95); --reader-text-color: #3a1a5a; }
-  .theme-void { --bg: #000000; --card: #111111; --text: #e0e0e0; --text2: #666666; --accent: #ff6b6b; --ui-positive: #4ade80; --toolbar-bg: rgba(17,17,17,0.95); --reader-text-color: #e0e0e0; }
-  .theme-carbon { --bg: #121212; --card: #1e1e1e; --text: #e0e0e0; --text2: #888888; --accent: #bb86fc; --ui-positive: #4ade80; --toolbar-bg: rgba(30,30,30,0.95); --reader-text-color: #e0e0e0; }
+  /* 10 Redesigned Light Themes */
+  .theme-linen { --bg: #faf6ef; --card: #efe8dc; --text: #261e18; --text2: #6d5e52; --accent: #a23b26; --on-accent: #ffffff; --ui-positive: #2d6a3e; --toolbar-bg: rgba(250, 246, 239, 0.95); --reader-text-color: #261e18; }
+  .theme-atelier { --bg: #fcfcfc; --card: #f1f1f2; --text: #161618; --text2: #5c5c64; --accent: #1c1c20; --on-accent: #ffffff; --ui-positive: #1f6f3b; --toolbar-bg: rgba(252, 252, 252, 0.95); --reader-text-color: #161618; }
+  .theme-vellum { --bg: #f4ead5; --card: #e8dac0; --text: #3a2a1a; --text2: #715c45; --accent: #924c14; --on-accent: #ffffff; --ui-positive: #2e6b35; --toolbar-bg: rgba(244, 234, 213, 0.95); --reader-text-color: #3a2a1a; }
+  .theme-broadsheet { --bg: #f1eee5; --card: #e4dfd2; --text: #1d1d1b; --text2: #56544d; --accent: #8f1d1d; --on-accent: #ffffff; --ui-positive: #276632; --toolbar-bg: rgba(241, 238, 229, 0.95); --reader-text-color: #1d1d1b; }
+  .theme-botanical { --bg: #eef3ec; --card: #e0e9dd; --text: #1a2b20; --text2: #4c6454; --accent: #266141; --on-accent: #ffffff; --ui-positive: #266141; --toolbar-bg: rgba(238, 243, 236, 0.95); --reader-text-color: #1a2b20; }
+  .theme-saffron { --bg: #fff9e8; --card: #f7ebcb; --text: #382208; --text2: #7c5624; --accent: #b35409; --on-accent: #ffffff; --ui-positive: #2d6a36; --toolbar-bg: rgba(255, 249, 232, 0.95); --reader-text-color: #382208; }
+  .theme-porcelain { --bg: #f4f7fb; --card: #e7eef6; --text: #142336; --text2: #4e637c; --accent: #1d5fa8; --on-accent: #ffffff; --ui-positive: #226a3c; --toolbar-bg: rgba(244, 247, 251, 0.95); --reader-text-color: #142336; }
+  .theme-wisteria { --bg: #f7f2fc; --card: #ece2f8; --text: #2a1b3d; --text2: #634d80; --accent: #6d38b8; --on-accent: #ffffff; --ui-positive: #2a6a3e; --toolbar-bg: rgba(247, 242, 252, 0.95); --reader-text-color: #2a1b3d; }
+  .theme-draft { --bg: #f8f9fa; --card: #eceff2; --text: #1e242b; --text2: #586370; --accent: #0d60b8; --on-accent: #ffffff; --ui-positive: #1f6f3b; --toolbar-bg: rgba(248, 249, 250, 0.95); --reader-text-color: #1e242b; }
+  .theme-inkwell { --bg: #ffffff; --card: #f0f0f0; --text: #000000; --text2: #383838; --accent: #000000; --on-accent: #ffffff; --ui-positive: #1d6435; --toolbar-bg: rgba(255, 255, 255, 0.96); --reader-text-color: #000000; }
+
+  /* 10 Redesigned Dark Themes */
+  .theme-ember { --bg: #191614; --card: #26211e; --text: #f0e7db; --text2: #afa294; --accent: #d96b43; --on-accent: #191614; --ui-positive: #6ad38a; --toolbar-bg: rgba(34, 29, 26, 0.95); --reader-text-color: #f0e7db; }
+  .theme-obsidian { --bg: #050506; --card: #141417; --text: #e6e6eb; --text2: #9494a0; --accent: #f07167; --on-accent: #050506; --ui-positive: #5ce08a; --toolbar-bg: rgba(18, 18, 22, 0.96); --reader-text-color: #e6e6eb; }
+  .theme-espresso { --bg: #1d1713; --card: #2b221c; --text: #efe3d2; --text2: #b39f89; --accent: #e0a458; --on-accent: #1d1713; --ui-positive: #74cf8a; --toolbar-bg: rgba(38, 30, 25, 0.95); --reader-text-color: #efe3d2; }
+  .theme-abyss { --bg: #0c1624; --card: #162438; --text: #e2ecf7; --text2: #91a8c4; --accent: #56b4f5; --on-accent: #0c1624; --ui-positive: #65d694; --toolbar-bg: rgba(18, 31, 49, 0.95); --reader-text-color: #e2ecf7; }
+  .theme-canopy { --bg: #131e17; --card: #1d2d23; --text: #e1ece2; --text2: #96b09a; --accent: #76c48a; --on-accent: #131e17; --ui-positive: #76c48a; --toolbar-bg: rgba(25, 39, 30, 0.95); --reader-text-color: #e1ece2; }
+  .theme-velvet { --bg: #151221; --card: #221d36; --text: #eae4f7; --text2: #a89dc4; --accent: #b794f4; --on-accent: #151221; --ui-positive: #6dd99b; --toolbar-bg: rgba(29, 24, 46, 0.95); --reader-text-color: #eae4f7; }
+  .theme-terminal { --bg: #111418; --card: #1b2027; --text: #dce4ee; --text2: #8d99a8; --accent: #5cd68d; --on-accent: #111418; --ui-positive: #5cd68d; --toolbar-bg: rgba(23, 28, 34, 0.95); --reader-text-color: #dce4ee; }
+  .theme-fjord { --bg: #1f2630; --card: #2b3442; --text: #e3eaf2; --text2: #9fb0c4; --accent: #82c7d9; --on-accent: #1f2630; --ui-positive: #8ad19c; --toolbar-bg: rgba(38, 46, 58, 0.95); --reader-text-color: #e3eaf2; }
+  .theme-mulberry { --bg: #1e141b; --card: #2e1f29; --text: #f4e6ef; --text2: #b89cae; --accent: #f29cb8; --on-accent: #1e141b; --ui-positive: #7ad89e; --toolbar-bg: rgba(41, 27, 36, 0.95); --reader-text-color: #f4e6ef; }
+  .theme-beacon { --bg: #0e0e10; --card: #1e1e22; --text: #ffffff; --text2: #b8b8c2; --accent: #facc15; --on-accent: #0e0e10; --ui-positive: #4ade80; --toolbar-bg: rgba(24, 24, 28, 0.96); --reader-text-color: #ffffff; }
 
   * { box-sizing: border-box; }
   [hidden] { display: none !important; }
@@ -265,7 +269,7 @@
   }
   .btn:hover { transform: translateY(-1px); box-shadow: 0 6px 18px rgba(0,0,0,0.07); }
   .btn:active { transform: translateY(0.5px); opacity: 0.88; box-shadow: 0 2px 6px rgba(0,0,0,0.03); }
-  .btn-primary { background: var(--accent); color: #fff; text-shadow: 0 1px 2px rgba(0,0,0,0.12); min-width: 140px; }
+  .btn-primary { background: var(--accent); color: var(--on-accent); min-width: 140px; }
   .btn-secondary { background: color-mix(in srgb, var(--card) 86%, transparent); color: var(--text); border: 1.5px solid rgba(154, 53, 36, 0.16); }
 
   .file-input-wrap {
@@ -324,7 +328,7 @@
   }
   .update-banner-btn {
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     border-radius: 999px;
     padding: 6px 14px;
@@ -687,7 +691,7 @@
   }
   .tb-btn:hover { background: rgba(154, 53, 36, 0.06); }
   .tb-btn:active { transform: scale(0.96); }
-  .tb-btn.active { background: var(--accent); color: #fff; border-color: var(--accent); box-shadow: 0 2px 8px rgba(154, 53, 36, 0.25); }
+  .tb-btn.active { background: var(--accent); color: var(--on-accent); border-color: var(--accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 28%, transparent); }
   .tb-btn:disabled { opacity: 0.42; cursor: not-allowed; }
   .size-choice-row .tb-btn,
   .tool-grid .tb-btn {
@@ -706,16 +710,23 @@
     cursor: pointer; flex-shrink: 0; -webkit-tap-highlight-color: transparent; transition: all 0.18s cubic-bezier(0.2, 0.8, 0.2, 1);
   }
   .preset-arrow:hover { background: rgba(154, 53, 36, 0.08); }
-  .preset-arrow:active { transform: scale(0.9); background: var(--accent); color: #fff; border-color: var(--accent); }
+  .preset-arrow:active { transform: scale(0.9); background: var(--accent); color: var(--on-accent); border-color: var(--accent); }
   .preset-window {
     flex: 1; min-width: 0; overflow: hidden; border-radius: 12px; background: var(--card);
-    border: 1px solid rgba(154, 53, 36, 0.14); position: relative; cursor: grab;
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent); position: relative; cursor: grab;
   }
   .preset-window:active { cursor: grabbing; }
   .preset-track { display: flex; will-change: transform; transform: translate3d(0, 0, 0); }
   .preset-track.dragging { transition: none !important; }
   .preset-track.snapping { transition: transform 0.28s cubic-bezier(0.2, 0.8, 0.2, 1); }
-  .preset-card { min-width: 100%; flex-shrink: 0; padding: 10px 12px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; cursor: pointer; }
+  .preset-card { min-width: 100%; flex-shrink: 0; padding: 9px 12px; text-align: center; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; cursor: pointer; }
+  .preset-card-head { display: inline-flex; align-items: center; gap: 7px; pointer-events: none; }
+  .preset-swatch {
+    width: 14px; height: 14px; border-radius: 50%; border: 2px solid var(--accent);
+    display: inline-flex; align-items: center; justify-content: center; flex-shrink: 0;
+    box-shadow: 0 0 0 1px color-mix(in srgb, var(--text) 14%, transparent);
+  }
+  .preset-swatch-dot { width: 5px; height: 5px; border-radius: 50%; display: block; }
   .preset-name { font-size: 15px; font-weight: 700; color: var(--text); letter-spacing: 0.2px; pointer-events: none; }
   .preset-desc { font-size: 11.5px; font-weight: 450; color: var(--text2); pointer-events: none; }
   .preset-dots { display: flex; gap: 5px; justify-content: center; margin-top: 0; }
@@ -730,7 +741,7 @@
     padding: 3px;
     border-radius: 11px;
     background: var(--card);
-    border: 1px solid rgba(154, 53, 36, 0.14);
+    border: 1px solid color-mix(in srgb, var(--text) 12%, transparent);
   }
   .mode-btn {
     font-size: 12.5px;
@@ -746,7 +757,7 @@
     min-height: 32px;
   }
   .mode-btn:hover { color: var(--text); }
-  .mode-btn.active { background: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(154, 53, 36, 0.22); }
+  .mode-btn.active { background: var(--accent); color: var(--on-accent); box-shadow: 0 2px 8px color-mix(in srgb, var(--accent) 26%, transparent); }
   .mode-btn:active { transform: scale(0.97); }
 
   .back-btn {
@@ -877,9 +888,9 @@
 
   .settings-section.is-open .settings-section-toggle {
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border-color: var(--accent);
-    box-shadow: 0 3px 10px rgba(154, 53, 36, 0.24);
+    box-shadow: 0 3px 10px color-mix(in srgb, var(--accent) 26%, transparent);
   }
 
   .settings-section-title {
@@ -1021,7 +1032,7 @@
   }
   .speed-chip.active {
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border-color: var(--accent);
   }
 
@@ -1226,7 +1237,7 @@
     height: 56px;
     border-radius: 50%;
     background: var(--accent);
-    color: #fff;
+    color: var(--on-accent);
     border: none;
     font-size: 24px;
     align-items: center;

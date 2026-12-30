@@ -2,69 +2,324 @@ export const VALID_SIZES = new Set(['small', 'medium', 'large', 'xl']);
 export const MAX_EXTRACTED_TEXT_CHARS = 1_000_000;
 
 export const VALID_FONTS = new Set([
-  'sans', 'serif', 'system', 'mono', 'minimal', 'bold', 'clean',
-  'literata', 'merriweather', 'libre', 'atkinson', 'jakarta', 'outfit', 'bebas', 'oswald', 'manrope', 'sora'
+  'editorial', 'literary', 'print', 'humanist', 'grotesk', 'mono',
+  'serif', 'sans', 'system'
 ]);
 
 export const VALID_THEMES = new Set([
-  'claude', 'zen', 'stark', 'paper', 'cream', 'kindle', 'github', 'amber', 'newspaper', 'lavender',
-  'dark', 'void', 'carbon', 'midnight', 'obsidian', 'dracula', 'nord', 'catppuccin', 'forest', 'ink'
+  'linen', 'atelier', 'vellum', 'broadsheet', 'botanical', 'saffron', 'porcelain', 'wisteria', 'draft', 'inkwell',
+  'ember', 'obsidian', 'espresso', 'abyss', 'canopy', 'velvet', 'terminal', 'fjord', 'mulberry', 'beacon'
 ]);
 
-const SERIF_STACK = 'Charter, "Bitstream Charter", "Sitka Text", Cambria, Georgia, serif';
-const SANS_STACK = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif';
-const MONO_STACK = 'ui-monospace, "Cascadia Code", "Source Code Pro", Menlo, Monaco, Consolas, monospace';
+const EDITORIAL_STACK = 'Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif';
+const LITERARY_STACK = 'Charter, "Bitstream Charter", "Sitka Text", Cambria, "Times New Roman", serif';
+const PRINT_STACK = '"Times New Roman", Times, "Liberation Serif", Georgia, serif';
+const HUMANIST_STACK = '"Optima", "Candara", "Noto Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
+const GROTESK_STACK = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
+const MONO_STACK = 'ui-monospace, "Cascadia Code", "Fira Code", "SFMono-Regular", Menlo, Consolas, monospace';
 
 export const fontMap = {
-  serif: { family: SERIF_STACK, weight: 600, url: null },
-  sans: { family: SANS_STACK, weight: 600, url: null },
-  system: { family: SANS_STACK, weight: 600, url: null },
+  editorial: { family: EDITORIAL_STACK, weight: 600, url: null },
+  literary: { family: LITERARY_STACK, weight: 600, url: null },
+  print: { family: PRINT_STACK, weight: 700, url: null },
+  humanist: { family: HUMANIST_STACK, weight: 600, url: null },
+  grotesk: { family: GROTESK_STACK, weight: 700, url: null },
   mono: { family: MONO_STACK, weight: 600, url: null },
-  minimal: { family: SANS_STACK, weight: 500, url: null },
-  bold: { family: SANS_STACK, weight: 700, url: null },
-  clean: { family: SANS_STACK, weight: 600, url: null },
-  // Backward-compatible aliases for previously named presets
-  literata: { family: SERIF_STACK, weight: 600, url: null },
-  merriweather: { family: SERIF_STACK, weight: 700, url: null },
-  libre: { family: SERIF_STACK, weight: 600, url: null },
-  atkinson: { family: SANS_STACK, weight: 600, url: null },
-  jakarta: { family: SANS_STACK, weight: 600, url: null },
-  outfit: { family: SANS_STACK, weight: 600, url: null },
-  bebas: { family: SANS_STACK, weight: 700, url: null },
-  oswald: { family: SANS_STACK, weight: 700, url: null },
-  manrope: { family: SANS_STACK, weight: 600, url: null },
-  sora: { family: SANS_STACK, weight: 600, url: null }
+  // Generic aliases
+  serif: { family: LITERARY_STACK, weight: 600, url: null },
+  sans: { family: GROTESK_STACK, weight: 600, url: null },
+  system: { family: GROTESK_STACK, weight: 600, url: null }
 };
 
 export const lightPresets = [
-  { name: 'Claude', font: 'sans', theme: 'claude', color: 'default', desc: 'Clean warm system sans' },
-  { name: 'Zen', font: 'sans', theme: 'zen', color: 'default', desc: 'Pure minimal white' },
-  { name: 'Stark', font: 'sans', theme: 'stark', color: 'high', desc: 'Bold high contrast' },
-  { name: 'Book', font: 'serif', theme: 'paper', color: 'warm', desc: 'Long-form book reading' },
-  { name: 'Classic', font: 'serif', theme: 'cream', color: 'default', desc: 'Traditional print feel' },
-  { name: 'Kindle', font: 'serif', theme: 'kindle', color: 'warm', desc: 'E-ink sepia warmth' },
-  { name: 'GitHub', font: 'mono', theme: 'github', color: 'default', desc: 'Developer monospace' },
-  { name: 'Amber', font: 'sans', theme: 'amber', color: 'high', desc: 'High contrast warm' },
-  { name: 'Newspaper', font: 'serif', theme: 'newspaper', color: 'default', desc: 'Old school print' },
-  { name: 'Lavender', font: 'sans', theme: 'lavender', color: 'default', desc: 'Soft purple calm' }
+  {
+    name: 'Linen',
+    theme: 'linen',
+    font: 'editorial',
+    fontLabel: 'Editorial Serif',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.9,
+    letterSpacing: -0.01,
+    margin: 28,
+    maxWidth: 660,
+    swatch: { bg: '#faf6ef', ink: '#261e18', accent: '#a23b26' },
+    desc: 'Warm linen book · Serif · M'
+  },
+  {
+    name: 'Atelier',
+    theme: 'atelier',
+    font: 'grotesk',
+    fontLabel: 'Modern Sans',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.75,
+    letterSpacing: -0.015,
+    margin: 24,
+    maxWidth: 680,
+    swatch: { bg: '#fcfcfc', ink: '#161618', accent: '#1c1c20' },
+    desc: 'Crisp studio white · Sans · M'
+  },
+  {
+    name: 'Vellum',
+    theme: 'vellum',
+    font: 'literary',
+    fontLabel: 'Literary Serif',
+    color: 'default',
+    size: 'large',
+    lineHeight: 1.95,
+    letterSpacing: 0,
+    margin: 32,
+    maxWidth: 640,
+    swatch: { bg: '#f4ead5', ink: '#3a2a1a', accent: '#924c14' },
+    desc: 'Rich sepia paperback · Serif · L'
+  },
+  {
+    name: 'Broadsheet',
+    theme: 'broadsheet',
+    font: 'print',
+    fontLabel: 'Print Serif',
+    color: 'default',
+    size: 'small',
+    lineHeight: 1.7,
+    letterSpacing: -0.005,
+    margin: 20,
+    maxWidth: 720,
+    swatch: { bg: '#f1eee5', ink: '#1d1d1b', accent: '#8f1d1d' },
+    desc: 'Sharp classic print · Times · S'
+  },
+  {
+    name: 'Botanical',
+    theme: 'botanical',
+    font: 'humanist',
+    fontLabel: 'Humanist Sans',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.9,
+    letterSpacing: 0.005,
+    margin: 28,
+    maxWidth: 660,
+    swatch: { bg: '#eef3ec', ink: '#1a2b20', accent: '#266141' },
+    desc: 'Calm sage study · Humanist · M'
+  },
+  {
+    name: 'Saffron',
+    theme: 'saffron',
+    font: 'editorial',
+    fontLabel: 'Editorial Serif',
+    color: 'default',
+    size: 'large',
+    lineHeight: 1.85,
+    letterSpacing: 0,
+    margin: 28,
+    maxWidth: 650,
+    swatch: { bg: '#fff9e8', ink: '#382208', accent: '#b35409' },
+    desc: 'Sunlit golden paper · Serif · L'
+  },
+  {
+    name: 'Porcelain',
+    theme: 'porcelain',
+    font: 'humanist',
+    fontLabel: 'Humanist Sans',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.8,
+    letterSpacing: -0.01,
+    margin: 24,
+    maxWidth: 690,
+    swatch: { bg: '#f4f7fb', ink: '#142336', accent: '#1d5fa8' },
+    desc: 'Cool daylight clarity · Sans · M'
+  },
+  {
+    name: 'Wisteria',
+    theme: 'wisteria',
+    font: 'literary',
+    fontLabel: 'Literary Serif',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.95,
+    letterSpacing: 0.005,
+    margin: 32,
+    maxWidth: 650,
+    swatch: { bg: '#f7f2fc', ink: '#2a1b3d', accent: '#6d38b8' },
+    desc: 'Soft lilac prose · Serif · M'
+  },
+  {
+    name: 'Draft',
+    theme: 'draft',
+    font: 'mono',
+    fontLabel: 'Monospace',
+    color: 'default',
+    size: 'small',
+    lineHeight: 1.75,
+    letterSpacing: 0,
+    margin: 20,
+    maxWidth: 740,
+    swatch: { bg: '#f8f9fa', ink: '#1e242b', accent: '#0d60b8' },
+    desc: 'Clean technical notes · Mono · S'
+  },
+  {
+    name: 'Inkwell',
+    theme: 'inkwell',
+    font: 'grotesk',
+    fontLabel: 'Modern Sans',
+    color: 'high',
+    size: 'xl',
+    lineHeight: 1.9,
+    letterSpacing: 0.01,
+    margin: 24,
+    maxWidth: 680,
+    swatch: { bg: '#ffffff', ink: '#000000', accent: '#000000' },
+    desc: 'High-contrast large · Sans · XL'
+  }
 ];
 
 export const darkPresets = [
-  { name: 'Night', font: 'sans', theme: 'dark', color: 'soft', desc: 'Deep black OLED' },
-  { name: 'Void', font: 'sans', theme: 'void', color: 'soft', desc: 'Pure black void' },
-  { name: 'Carbon', font: 'sans', theme: 'carbon', color: 'soft', desc: 'Material dark grey' },
-  { name: 'Midnight', font: 'serif', theme: 'midnight', color: 'soft', desc: 'Purple dark elegance' },
-  { name: 'Obsidian', font: 'sans', theme: 'obsidian', color: 'soft', desc: 'Note app dark' },
-  { name: 'Dracula', font: 'mono', theme: 'dracula', color: 'soft', desc: 'Famous code dark' },
-  { name: 'Nord', font: 'sans', theme: 'nord', color: 'soft', desc: 'Arctic blue dark' },
-  { name: 'Catppuccin', font: 'sans', theme: 'catppuccin', color: 'soft', desc: 'Pastel dark cozy' },
-  { name: 'Forest', font: 'sans', theme: 'forest', color: 'soft', desc: 'Green night easy' },
-  { name: 'Ink', font: 'serif', theme: 'ink', color: 'soft', desc: 'Navy scholarly' }
+  {
+    name: 'Ember',
+    theme: 'ember',
+    font: 'editorial',
+    fontLabel: 'Editorial Serif',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.9,
+    letterSpacing: 0,
+    margin: 28,
+    maxWidth: 660,
+    swatch: { bg: '#191614', ink: '#f0e7db', accent: '#d96b43' },
+    desc: 'Warm charcoal & ember · Serif · M'
+  },
+  {
+    name: 'Obsidian',
+    theme: 'obsidian',
+    font: 'grotesk',
+    fontLabel: 'Modern Sans',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.8,
+    letterSpacing: -0.01,
+    margin: 24,
+    maxWidth: 680,
+    swatch: { bg: '#050506', ink: '#e6e6eb', accent: '#f07167' },
+    desc: 'Pure OLED midnight · Sans · M'
+  },
+  {
+    name: 'Espresso',
+    theme: 'espresso',
+    font: 'literary',
+    fontLabel: 'Literary Serif',
+    color: 'default',
+    size: 'large',
+    lineHeight: 2.0,
+    letterSpacing: 0.005,
+    margin: 32,
+    maxWidth: 640,
+    swatch: { bg: '#1d1713', ink: '#efe3d2', accent: '#e0a458' },
+    desc: 'Dark roast bookroom · Serif · L'
+  },
+  {
+    name: 'Abyss',
+    theme: 'abyss',
+    font: 'humanist',
+    fontLabel: 'Humanist Sans',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.85,
+    letterSpacing: 0,
+    margin: 28,
+    maxWidth: 680,
+    swatch: { bg: '#0c1624', ink: '#e2ecf7', accent: '#56b4f5' },
+    desc: 'Deep ocean navy · Humanist · M'
+  },
+  {
+    name: 'Canopy',
+    theme: 'canopy',
+    font: 'editorial',
+    fontLabel: 'Editorial Serif',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.95,
+    letterSpacing: 0.005,
+    margin: 28,
+    maxWidth: 660,
+    swatch: { bg: '#131e17', ink: '#e1ece2', accent: '#76c48a' },
+    desc: 'Quiet moss forest · Serif · M'
+  },
+  {
+    name: 'Velvet',
+    theme: 'velvet',
+    font: 'literary',
+    fontLabel: 'Literary Serif',
+    color: 'default',
+    size: 'large',
+    lineHeight: 1.9,
+    letterSpacing: 0,
+    margin: 32,
+    maxWidth: 650,
+    swatch: { bg: '#151221', ink: '#eae4f7', accent: '#b794f4' },
+    desc: 'Deep indigo dusk · Serif · L'
+  },
+  {
+    name: 'Terminal',
+    theme: 'terminal',
+    font: 'mono',
+    fontLabel: 'Monospace',
+    color: 'default',
+    size: 'small',
+    lineHeight: 1.75,
+    letterSpacing: 0,
+    margin: 20,
+    maxWidth: 740,
+    swatch: { bg: '#111418', ink: '#dce4ee', accent: '#5cd68d' },
+    desc: 'Crisp phosphor code · Mono · S'
+  },
+  {
+    name: 'Fjord',
+    theme: 'fjord',
+    font: 'humanist',
+    fontLabel: 'Humanist Sans',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.85,
+    letterSpacing: -0.005,
+    margin: 24,
+    maxWidth: 680,
+    swatch: { bg: '#1f2630', ink: '#e3eaf2', accent: '#82c7d9' },
+    desc: 'Cool arctic slate · Sans · M'
+  },
+  {
+    name: 'Mulberry',
+    theme: 'mulberry',
+    font: 'editorial',
+    fontLabel: 'Editorial Serif',
+    color: 'default',
+    size: 'medium',
+    lineHeight: 1.9,
+    letterSpacing: 0.005,
+    margin: 28,
+    maxWidth: 660,
+    swatch: { bg: '#1e141b', ink: '#f4e6ef', accent: '#f29cb8' },
+    desc: 'Cozy plum evening · Serif · M'
+  },
+  {
+    name: 'Beacon',
+    theme: 'beacon',
+    font: 'grotesk',
+    fontLabel: 'Modern Sans',
+    color: 'high',
+    size: 'xl',
+    lineHeight: 1.95,
+    letterSpacing: 0.015,
+    margin: 24,
+    maxWidth: 680,
+    swatch: { bg: '#0e0e10', ink: '#ffffff', accent: '#facc15' },
+    desc: 'High-contrast night · Sans · XL'
+  }
 ];
 
 export const textColorMap = {
-  light: { default: null, soft: '#6e6a62', warm: '#78350f', cool: '#1e3a5f', high: '#000000' },
-  dark: { default: null, soft: '#b0a898', warm: '#fde68a', cool: '#bfdbfe', high: '#ffffff' }
+  light: { default: null, soft: '#57534e', warm: '#4a2c14', cool: '#1e3a5f', high: '#000000' },
+  dark: { default: null, soft: '#c8c2b8', warm: '#f6e7cb', cool: '#d7e8fb', high: '#ffffff' }
 };
 
 export const STATE_IDLE = 'idle';

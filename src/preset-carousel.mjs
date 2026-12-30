@@ -43,12 +43,18 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
     const list = getPresets();
     state.currentPresetIndex = clampIndex(selectedIndex, list.length);
     if (els.presetTrack) {
-      els.presetTrack.innerHTML = list.map((preset, index) =>
-        `<div class="preset-card" data-index="${index}" aria-hidden="${index === state.currentPresetIndex ? 'false' : 'true'}">
-          <div class="preset-name">${escapeHtml(preset.name)}</div>
+      els.presetTrack.innerHTML = list.map((preset, index) => {
+        const bg = preset.swatch ? preset.swatch.bg : 'var(--bg)';
+        const accent = preset.swatch ? preset.swatch.accent : 'var(--accent)';
+        const ink = preset.swatch ? preset.swatch.ink : 'var(--text)';
+        return `<div class="preset-card" data-index="${index}" aria-hidden="${index === state.currentPresetIndex ? 'false' : 'true'}">
+          <div class="preset-card-head">
+            <span class="preset-swatch" aria-hidden="true" style="background:${escapeHtml(bg)};border-color:${escapeHtml(accent)};"><span class="preset-swatch-dot" style="background:${escapeHtml(ink)};"></span></span>
+            <span class="preset-name">${escapeHtml(preset.name)}</span>
+          </div>
           <div class="preset-desc">${escapeHtml(preset.desc)}</div>
-        </div>`
-      ).join('');
+        </div>`;
+      }).join('');
     }
     if (els.presetDots) {
       els.presetDots.innerHTML = list.map((preset, index) =>

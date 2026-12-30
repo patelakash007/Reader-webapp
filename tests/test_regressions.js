@@ -438,13 +438,12 @@ const path = require('node:path');
   assert(constants.VALID_FONTS.has('serif'), 'VALID_FONTS must include serif');
   assert(constants.VALID_FONTS.has('sans'), 'VALID_FONTS must include sans');
   assert(constants.VALID_FONTS.has('mono'), 'VALID_FONTS must include mono');
-  constants.lightPresets.forEach(preset => {
-    assert(['sans', 'serif', 'mono', 'system'].includes(preset.font), `Preset ${preset.name} has non-honest font stack: ${preset.font}`);
+  const honestFonts = ['editorial', 'literary', 'print', 'humanist', 'grotesk', 'mono', 'sans', 'serif', 'system'];
+  [...constants.lightPresets, ...constants.darkPresets].forEach(preset => {
+    assert(honestFonts.includes(preset.font), `Preset ${preset.name} has non-honest font stack: ${preset.font}`);
+    assert.strictEqual(constants.fontMap[preset.font].url, null, `Preset ${preset.name} must use local system fonts only`);
   });
-  constants.darkPresets.forEach(preset => {
-    assert(['sans', 'serif', 'mono', 'system'].includes(preset.font), `Preset ${preset.name} has non-honest font stack: ${preset.font}`);
-  });
-  console.log('✓ All preset fonts map honestly to system font stacks (sans, serif, mono).');
+  console.log('✓ All preset fonts map honestly to local system font stacks.');
 
   console.log('\n--- 24. TTS: Click-to-speak safeguards (unsupported, selection, links) ---');
   let clickHandler = null;
@@ -721,31 +720,31 @@ const path = require('node:path');
     onResetToolbarTimer: () => {},
     isMobileSheetLayout: () => false
   });
-  // Start on last preset of Light mode (index 9: Lavender)
+  // Start on last preset of Light mode (index 9: Inkwell)
   swipeSettings.setMode('light', { presetIndex: 9 });
   assert.strictEqual(swipeContext.state.currentMode, 'light');
   assert.strictEqual(swipeContext.state.currentPresetIndex, 9);
-  assert.strictEqual(constants.lightPresets[9].name, 'Lavender');
+  assert.strictEqual(constants.lightPresets[9].name, 'Inkwell');
 
-  // Swipe next -> must transition to Dark mode preset 0 (Night)
+  // Swipe next -> must transition to Dark mode preset 0 (Ember)
   swipeSettings.nextPreset();
   assert.strictEqual(swipeContext.state.currentMode, 'dark', 'Swiping next from last light preset must transition to dark mode');
   assert.strictEqual(swipeContext.state.currentPresetIndex, 0, 'Swiping next from last light preset must start at index 0');
-  assert.strictEqual(constants.darkPresets[0].name, 'Night');
+  assert.strictEqual(constants.darkPresets[0].name, 'Ember');
 
-  // Swipe prev -> must transition back to Light mode preset 9 (Lavender)
+  // Swipe prev -> must transition back to Light mode preset 9 (Inkwell)
   swipeSettings.prevPreset();
   assert.strictEqual(swipeContext.state.currentMode, 'light', 'Swiping prev from first dark preset must transition back to light mode');
   assert.strictEqual(swipeContext.state.currentPresetIndex, 9, 'Swiping prev from first dark preset must land on last light preset');
 
-  // Start on first preset of Light mode (index 0: Claude)
+  // Start on first preset of Light mode (index 0: Linen)
   swipeSettings.setMode('light', { presetIndex: 0 });
-  // Swipe prev -> must transition to Dark mode preset 9 (Ink)
+  // Swipe prev -> must transition to Dark mode preset 9 (Beacon)
   swipeSettings.prevPreset();
   assert.strictEqual(swipeContext.state.currentMode, 'dark', 'Swiping prev from first light preset must transition to dark mode');
   assert.strictEqual(swipeContext.state.currentPresetIndex, constants.darkPresets.length - 1, 'Swiping prev from first light preset must land on last dark preset');
 
-  // Swipe next -> must transition to Light mode preset 0 (Claude)
+  // Swipe next -> must transition to Light mode preset 0 (Linen)
   swipeSettings.nextPreset();
   assert.strictEqual(swipeContext.state.currentMode, 'light', 'Swiping next from last dark preset must transition to light mode');
   assert.strictEqual(swipeContext.state.currentPresetIndex, 0);
@@ -888,7 +887,7 @@ const path = require('node:path');
   testPresetWindowListeners.click({ target: mockCard1 });
   assert.strictEqual(testCarouselContext.state.lastCarouselDragDistance, 0, 'click suppression must reset lastCarouselDragDistance');
 
-  // Card 2 click applies preset 2 (Stark)
+  // Card 2 click applies preset 2 (Vellum)
   const mockCard2 = {
     nodeType: 1,
     closest: (sel) => sel === '.preset-card' ? mockCard2 : (sel.includes('#toolbar') ? { id: 'toolbar' } : null),
@@ -896,7 +895,7 @@ const path = require('node:path');
   };
   testPresetWindowListeners.click({ target: mockCard2 });
   assert.strictEqual(testCarouselContext.state.currentPresetIndex, 2, 'clicking preset card must apply preset index 2');
-  assert(currentAriaLabel.includes('Stark'), 'aria-label must update to Stark');
+  assert(currentAriaLabel.includes('Vellum'), 'aria-label must update to Vellum');
   console.log('✓ Preset carousel drag and card click selection verified on presetWindow.');
 
   console.log('\n--- 40. DOM Tokenization: Preserves inter-word and trailing whitespace in DOM textContent ---');
