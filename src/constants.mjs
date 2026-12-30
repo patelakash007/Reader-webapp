@@ -66,13 +66,13 @@ export const lightPresets = [
     font: 'literary',
     fontLabel: 'Literary Serif',
     color: 'default',
-    size: 'large',
+    size: 'medium',
     lineHeight: 1.95,
     letterSpacing: 0,
     margin: 32,
     maxWidth: 640,
     swatch: { bg: '#f4ead5', ink: '#3a2a1a', accent: '#924c14' },
-    desc: 'Rich sepia paperback · Serif · L'
+    desc: 'Rich sepia paperback · Serif · M'
   },
   {
     name: 'Broadsheet',
@@ -80,13 +80,13 @@ export const lightPresets = [
     font: 'print',
     fontLabel: 'Print Serif',
     color: 'default',
-    size: 'small',
+    size: 'medium',
     lineHeight: 1.7,
     letterSpacing: -0.005,
     margin: 20,
     maxWidth: 720,
     swatch: { bg: '#f1eee5', ink: '#1d1d1b', accent: '#8f1d1d' },
-    desc: 'Sharp classic print · Times · S'
+    desc: 'Sharp classic print · Times · M'
   },
   {
     name: 'Botanical',
@@ -108,13 +108,13 @@ export const lightPresets = [
     font: 'editorial',
     fontLabel: 'Editorial Serif',
     color: 'default',
-    size: 'large',
+    size: 'medium',
     lineHeight: 1.85,
     letterSpacing: 0,
     margin: 28,
     maxWidth: 650,
     swatch: { bg: '#fff9e8', ink: '#382208', accent: '#b35409' },
-    desc: 'Sunlit golden paper · Serif · L'
+    desc: 'Sunlit golden paper · Serif · M'
   },
   {
     name: 'Porcelain',
@@ -150,13 +150,13 @@ export const lightPresets = [
     font: 'mono',
     fontLabel: 'Monospace',
     color: 'default',
-    size: 'small',
+    size: 'medium',
     lineHeight: 1.75,
     letterSpacing: 0,
     margin: 20,
     maxWidth: 740,
     swatch: { bg: '#f8f9fa', ink: '#1e242b', accent: '#0d60b8' },
-    desc: 'Clean technical notes · Mono · S'
+    desc: 'Clean technical notes · Mono · M'
   },
   {
     name: 'Inkwell',
@@ -164,13 +164,13 @@ export const lightPresets = [
     font: 'grotesk',
     fontLabel: 'Modern Sans',
     color: 'high',
-    size: 'xl',
+    size: 'medium',
     lineHeight: 1.9,
     letterSpacing: 0.01,
     margin: 24,
     maxWidth: 680,
     swatch: { bg: '#ffffff', ink: '#000000', accent: '#000000' },
-    desc: 'High-contrast large · Sans · XL'
+    desc: 'High-contrast crisp · Sans · M'
   }
 ];
 
@@ -209,13 +209,13 @@ export const darkPresets = [
     font: 'literary',
     fontLabel: 'Literary Serif',
     color: 'default',
-    size: 'large',
+    size: 'medium',
     lineHeight: 2.0,
     letterSpacing: 0.005,
     margin: 32,
     maxWidth: 640,
     swatch: { bg: '#1d1713', ink: '#efe3d2', accent: '#e0a458' },
-    desc: 'Dark roast bookroom · Serif · L'
+    desc: 'Dark roast bookroom · Serif · M'
   },
   {
     name: 'Abyss',
@@ -251,13 +251,13 @@ export const darkPresets = [
     font: 'literary',
     fontLabel: 'Literary Serif',
     color: 'default',
-    size: 'large',
+    size: 'medium',
     lineHeight: 1.9,
     letterSpacing: 0,
     margin: 32,
     maxWidth: 650,
     swatch: { bg: '#151221', ink: '#eae4f7', accent: '#b794f4' },
-    desc: 'Deep indigo dusk · Serif · L'
+    desc: 'Deep indigo dusk · Serif · M'
   },
   {
     name: 'Terminal',
@@ -265,13 +265,13 @@ export const darkPresets = [
     font: 'mono',
     fontLabel: 'Monospace',
     color: 'default',
-    size: 'small',
+    size: 'medium',
     lineHeight: 1.75,
     letterSpacing: 0,
     margin: 20,
     maxWidth: 740,
     swatch: { bg: '#111418', ink: '#dce4ee', accent: '#5cd68d' },
-    desc: 'Crisp phosphor code · Mono · S'
+    desc: 'Crisp phosphor code · Mono · M'
   },
   {
     name: 'Fjord',
@@ -307,13 +307,13 @@ export const darkPresets = [
     font: 'grotesk',
     fontLabel: 'Modern Sans',
     color: 'high',
-    size: 'xl',
+    size: 'medium',
     lineHeight: 1.95,
     letterSpacing: 0.015,
     margin: 24,
     maxWidth: 680,
     swatch: { bg: '#0e0e10', ink: '#ffffff', accent: '#facc15' },
-    desc: 'High-contrast night · Sans · XL'
+    desc: 'High-contrast night · Sans · M'
   }
 ];
 
