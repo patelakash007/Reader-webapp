@@ -52,8 +52,8 @@ export function createSettings(context, { onResetToolbarTimer }) {
     initialized = true;
     if (els.modeLight) els.modeLight.addEventListener('click', () => setMode('light'));
     if (els.modeDark) els.modeDark.addEventListener('click', () => setMode('dark'));
-    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-      document.querySelectorAll('[data-size]').forEach(button => {
+    if (els.sizeButtons) {
+      els.sizeButtons.forEach(button => {
         button.addEventListener('click', () => typography.setSize(button.getAttribute('data-size')));
       });
     }
@@ -74,6 +74,7 @@ export function createSettings(context, { onResetToolbarTimer }) {
         if (state.isDraggingCarousel) state.dragCurrentX = event.touches[0].clientX;
       }, { passive: true });
       els.presetWindow.addEventListener('touchend', carousel.endCarouselDrag, { passive: true });
+      els.presetWindow.addEventListener('touchcancel', carousel.endCarouselDrag, { passive: true });
       els.presetWindow.addEventListener('mousedown', event => {
         if (carousel.canStartCarouselDrag(event.target)) carousel.startCarouselDrag(event.clientX);
       });
@@ -112,39 +113,12 @@ export function createSettings(context, { onResetToolbarTimer }) {
     if (els.letterSpacingInput) els.letterSpacingInput.addEventListener('input', () => typography.setLetterSpacing(els.letterSpacingInput.value));
     if (els.marginInput) els.marginInput.addEventListener('input', () => typography.updateMarginStyle(els.marginInput.value));
     if (els.resetTextBtn) els.resetTextBtn.addEventListener('click', typography.resetTypography);
-
-    if (els.voiceRateInput) {
-      els.voiceRateInput.addEventListener('input', () => drawer.syncSpeedChips(els.voiceRateInput.value));
-      els.voiceRateInput.addEventListener('change', () => drawer.syncSpeedChips(els.voiceRateInput.value));
-    }
-    if (els.speedChips) {
-      els.speedChips.forEach(chip => {
-        chip.addEventListener('click', () => {
-          const speed = chip.getAttribute('data-speed');
-          if (!els.voiceRateInput || !speed) return;
-          els.voiceRateInput.value = speed;
-          drawer.syncSpeedChips(speed);
-          if (typeof Event === 'function') {
-            els.voiceRateInput.dispatchEvent(new Event('input', { bubbles: true }));
-            els.voiceRateInput.dispatchEvent(new Event('change', { bubbles: true }));
-          }
-          onResetToolbarTimer();
-        });
-      });
-    }
-    if (els.audioSpeedBtn) {
-      els.audioSpeedBtn.addEventListener('click', () => {
-        if (els.voiceRateInput) drawer.syncSpeedChips(els.voiceRateInput.value);
-      });
-    }
   }
 
   return {
     applyPreset,
     applyTextColor,
-    attachGestureArea: carousel.attachGestureArea,
     bindEvents,
-    buildPresetCarousel: carousel.buildPresetCarousel,
     canUseGlobalPresetShortcut: carousel.canUseGlobalPresetShortcut,
     getPresets,
     nextPreset: carousel.nextPreset,
@@ -155,8 +129,7 @@ export function createSettings(context, { onResetToolbarTimer }) {
     setLineHeight: typography.setLineHeight,
     setMode,
     setSize: typography.setSize,
-    syncSpeedChips: drawer.syncSpeedChips,
-    updateMarginStyle: typography.updateMarginStyle,
-    updateThemeSettingsSummary: carousel.updateThemeSettingsSummary
+    toggleSettingsSection: drawer.toggleSettingsSection,
+    updateMarginStyle: typography.updateMarginStyle
   };
 }

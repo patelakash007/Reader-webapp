@@ -1,4 +1,12 @@
+import { formatError } from '../core/utils.mjs';
 import { createMarkdownRenderer } from '../parser/markdown.mjs';
+
+export function cancelPendingRender(context, options = {}) {
+  context.runtime.reader.activeRenderId += 1;
+  if (options.clearContent && context.els.readerContent) {
+    context.els.readerContent.textContent = '';
+  }
+}
 
 export function createReaderRenderer(context, { ui, tts, applyTextColor }) {
   const { els, state, runtime } = context;
@@ -20,7 +28,7 @@ export function createReaderRenderer(context, { ui, tts, applyTextColor }) {
     } catch (err) {
       if (renderId !== runtime.reader.activeRenderId) return;
       if (shouldShowLoader) ui.hideLoader();
-      ui.showStatus(`Could not render this text safely: ${err && err.message ? err.message : 'Unknown error'}`, 'error');
+      ui.showStatus(`Could not render this text safely: ${formatError(err)}`, 'error');
       return;
     }
     let index = 0;
@@ -64,15 +72,13 @@ export function createReaderRenderer(context, { ui, tts, applyTextColor }) {
           } catch (_err) {
             // Guard against tokenization errors preventing document display.
           }
-        } else if (tts && typeof tts.invalidateTokenization === 'function') {
-          tts.invalidateTokenization();
         }
         if (shouldShowLoader) ui.hideLoader();
         if (onComplete && renderId === runtime.reader.activeRenderId) onComplete();
       } catch (err) {
         if (renderId !== runtime.reader.activeRenderId) return;
         if (shouldShowLoader) ui.hideLoader();
-        ui.showStatus(`Could not render this text safely: ${err && err.message ? err.message : 'Unknown error'}`, 'error');
+        ui.showStatus(`Could not render this text safely: ${formatError(err)}`, 'error');
       }
     };
 

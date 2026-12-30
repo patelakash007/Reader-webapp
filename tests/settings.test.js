@@ -34,7 +34,7 @@ function makeClassList() {
   }
   console.log('✓ Range input defaults align with steps.');
 
-  // 2. Exclusive 3-tab drawer and 1-tap Reset
+  // 2. Exclusive 3-tab drawer switching, mobile margin cap honesty, letter spacing, and 1-tap Reset
   const originalWindow = global.window;
   const originalDocument = global.document;
   try {
@@ -58,16 +58,16 @@ function makeClassList() {
       body: { classList: makeClassList() },
       documentElement: { style: { setProperty() {} } },
       querySelector: () => null,
-      querySelectorAll: () => [],
       getElementById: id => panelsById[id] || null
     };
 
     const readerClasses = makeClassList();
+    const readerStyle = { setProperty() {}, removeProperty() {} };
     const lineHeightVal = { textContent: '' };
     const letterSpacingVal = { textContent: '' };
     const marginVal = { textContent: '' };
     const ctx = createAppContext({
-      readerContent: { classList: readerClasses, style: { setProperty() {}, removeProperty() {} } },
+      readerContent: { classList: readerClasses, style: readerStyle },
       lineHeightInput: { value: '2.2' },
       letterSpacingInput: { value: '0.05' },
       marginInput: { value: '48' },
@@ -85,6 +85,25 @@ function makeClassList() {
     assert.equal(sections[1].panel.hidden, true);
     assert.equal(sections[2].panel.hidden, true);
 
+    // Switching tabs keeps only the selected tab open
+    settings.toggleSettingsSection(sections[1].section);
+    assert.equal(sections[0].panel.hidden, true);
+    assert.equal(sections[1].panel.hidden, false);
+    assert.equal(sections[2].panel.hidden, true);
+
+    settings.toggleSettingsSection(sections[2].section);
+    assert.equal(sections[0].panel.hidden, true);
+    assert.equal(sections[1].panel.hidden, true);
+    assert.equal(sections[2].panel.hidden, false);
+
+    // Mobile margin readout must match the actual applied padding (capped at 48px on mobile)
+    settings.updateMarginStyle(80);
+    assert.equal(readerStyle.paddingLeft, '48px');
+    assert.equal(marginVal.textContent, '48px');
+
+    // Letter spacing formatting & 1-tap Reset
+    settings.setLetterSpacing(0.05);
+    assert.equal(letterSpacingVal.textContent, '0.05');
     settings.setSize('xl');
     settings.setLineHeight('2.3');
     settings.resetTypography();
@@ -97,7 +116,7 @@ function makeClassList() {
     global.document = originalDocument;
   }
 
-  console.log('✓ 3-tab drawer state and 1-tap Reset passed.');
+  console.log('✓ 3-tab drawer switching, honest mobile margin readout, and 1-tap Reset passed.');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

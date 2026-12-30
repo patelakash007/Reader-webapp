@@ -4,12 +4,13 @@ import { chunkText, deduplicateAndSortVoices, resolveVoiceIndex, tokenizeReaderD
 
 export { chunkText, deduplicateAndSortVoices, resolveVoiceIndex, tokenizeReaderDOM };
 
-export function createTTS(context, { ui }) {
+export function createTTS(context, { ui, onResetToolbarTimer } = {}) {
   let engine;
   let initialized = false;
 
   const bar = createAudioBar(context, {
     ui,
+    onResetToolbarTimer,
     onToggle: () => engine.toggleTTS(),
     onStop: () => engine.stopTTS(),
     onRestart: () => {
@@ -40,8 +41,10 @@ export function createTTS(context, { ui }) {
     restartFromWord: engine.restartFromWord,
     resumeSpeech: engine.resumeSpeech,
     setState: engine.setState,
+    setVoiceSpeed: bar.setVoiceSpeed,
     startSpeech: engine.startSpeech,
     stopTTS: engine.stopTTS,
+    syncSpeedChips: bar.syncSpeedChips,
     tokenize: engine.tokenize,
     tokenizeReaderDOM,
     toggleTTS: engine.toggleTTS

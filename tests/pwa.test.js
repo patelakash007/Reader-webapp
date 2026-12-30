@@ -119,11 +119,13 @@ function resetRuntime() {
 
 async function testInstallAndActivatePlainCache() {
   resetRuntime();
-  queueFetch(...Array.from({ length: 80 }, () => new FakeResponse('asset')));
+  const appShellCount = (SW_SOURCE.match(/const\s+APP_SHELL\s*=\s*\[([\s\S]*?)\];/)[1].match(/['"][^'"]+['"]/g) || []).length;
+  queueFetch(...Array.from({ length: appShellCount }, () => new FakeResponse('asset')));
 
   eventHandlers.get('install')(makeEvent());
   await drainWaitUntil();
 
+  assert.equal(fetchCalls.length, appShellCount, 'install should precache exact APP_SHELL count');
   assert.equal(self.skipWaitingCalls > 0, true);
   assert.equal(cachesByName.has('reader-webapp-shell'), true);
 
@@ -203,29 +205,60 @@ async function testNonCanonicalNavigationPreservesErrors() {
   assert.equal((await offlineEvent.responses[0]).status, 0);
 }
 
-async function testSkipWaitingAndShareFileHelpers() {
+async function testShareLaunchUrlStrippingAndInstallUpdate() {
   resetRuntime();
   const beforeSkip = self.skipWaitingCalls;
   eventHandlers.get('message')({ data: { type: 'SKIP_WAITING' } });
   assert.equal(self.skipWaitingCalls, beforeSkip + 1);
 
-  const {
-    extractSharedTextFromSearch,
-    isSupportedReaderFile,
-    MAX_RAW_FILE_BYTES,
-    readLocalReaderFile
-  } = await import('../src/pwa/share-and-files.mjs');
+  const { createAppContext } = await import('../src/core/state.mjs');
+  const { createPwaController, extractSharedTextFromSearch, isSupportedReaderFile, MAX_RAW_FILE_BYTES, readLocalReaderFile } = await import('../src/pwa/index.mjs');
+
+  // Share launch strips query params from URL (even when share params are blank)
+  const originalWindow = global.window;
+  try {
+    const replacedUrls = [];
+    const loadedTexts = [];
+    const ctx = createAppContext({ pasteArea: { value: '' }, updateBanner: { hidden: true } });
+    const pwa = createPwaController(ctx, {
+      ui: { showLoader() {}, hideLoader() {}, showStatus() {} },
+      reader: { toggleClearBtn() {}, loadTextFlow: t => loadedTexts.push(t) }
+    });
+
+    global.window = {
+      location: { href: 'https://reader.example.test/?share_title=Note&share_text=Body&keep=1', search: '?share_title=Note&share_text=Body&keep=1', reload() {} },
+      history: { replaceState: (_s, _t, u) => replacedUrls.push(u) }
+    };
+    assert.equal(pwa.consumeSharedLaunch(), true);
+    assert.equal(replacedUrls.at(-1), '/?keep=1', 'Share params must be stripped immediately from URL');
+    assert.equal(loadedTexts.at(-1), '# Note\n\nBody');
+
+    global.window = {
+      location: { href: 'https://reader.example.test/?share_title=&share_text=%20', search: '?share_title=&share_text=%20', reload() {} },
+      history: { replaceState: (_s, _t, u) => replacedUrls.push(u) }
+    };
+    assert.equal(pwa.consumeSharedLaunch(), false);
+    assert.equal(replacedUrls.at(-1), '/', 'Blank share params must also be stripped from URL');
+
+    // Update banner & SKIP_WAITING trigger
+    let postedMessage = null;
+    let reloaded = false;
+    global.window.location.reload = () => { reloaded = true; };
+    pwa.showUpdateBanner({ postMessage: msg => { postedMessage = msg; } });
+    assert.equal(ctx.els.updateBanner.hidden, false);
+    pwa.applyPendingUpdate();
+    assert.equal(ctx.els.updateBanner.hidden, true);
+    assert.deepEqual(postedMessage, { type: 'SKIP_WAITING' });
+    assert.equal(reloaded, true);
+  } finally {
+    global.window = originalWindow;
+  }
 
   assert.equal(extractSharedTextFromSearch(''), null);
   assert.equal(
     extractSharedTextFromSearch('?share_title=Article&share_text=Body+text&share_url=https%3A%2F%2Fexample.com'),
     '# Article\n\nBody text\n\nhttps://example.com'
   );
-  assert.equal(
-    extractSharedTextFromSearch('?share_title=Hello&share_text=Hello+world+https%3A%2F%2Fexample.com&share_url=https%3A%2F%2Fexample.com'),
-    'Hello world https://example.com'
-  );
-
   assert.equal(isSupportedReaderFile({ name: 'notes.md', type: '' }), true);
   assert.equal(isSupportedReaderFile({ name: 'draft.txt', type: '' }), true);
   assert.equal(isSupportedReaderFile({ name: 'saved.html', type: '' }), true);
@@ -264,7 +297,7 @@ async function run() {
     ['offline asset fallback from cache', testAssetFallsBackToCacheWhenOffline],
     ['canonical and share_target offline navigation fallback', testCanonicalNavigationAndShareOfflineFallback],
     ['non-canonical navigation preserves errors', testNonCanonicalNavigationPreservesErrors],
-    ['skipWaiting message, share target, and local file helpers', testSkipWaitingAndShareFileHelpers]
+    ['share URL stripping, update banner, and local file helpers', testShareLaunchUrlStrippingAndInstallUpdate]
   ];
 
   for (const [name, test] of tests) {

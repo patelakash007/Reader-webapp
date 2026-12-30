@@ -10,7 +10,7 @@ import {
   resolveVoiceIndex
 } from './core.mjs';
 
-export function createAudioBar(context, { ui, onToggle, onStop, onRestart }) {
+export function createAudioBar(context, { ui, onToggle, onStop, onRestart, onResetToolbarTimer }) {
   const { els, runtime } = context;
   const session = runtime.tts;
 
@@ -51,6 +51,29 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart }) {
     }
     if (els.audioStopBtn) els.audioStopBtn.disabled = idle;
     if (els.audioStatusText) els.audioStatusText.textContent = playing ? 'Speaking...' : paused ? 'Paused' : 'Speech Ready';
+  }
+
+  function syncSpeedChips(rate) {
+    if (!els.speedChips) return;
+    const numeric = parseFloat(rate);
+    els.speedChips.forEach(chip => {
+      const chipRate = parseFloat(chip.getAttribute('data-speed'));
+      const active = Number.isFinite(numeric) && Math.abs(chipRate - numeric) < 0.05;
+      chip.classList.toggle('active', active);
+      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
+    });
+  }
+
+  function setVoiceSpeed(rate, { announce = false, restart = false } = {}) {
+    const value = clampNumber(rate, 1.0, 0.5, 2.5);
+    const label = `${value.toFixed(1)}x`;
+    if (els.voiceRateInput) els.voiceRateInput.value = value;
+    if (els.voiceRateVal) els.voiceRateVal.textContent = label;
+    if (els.audioSpeedBtn) els.audioSpeedBtn.textContent = label;
+    syncSpeedChips(value);
+    if (announce) ui.announceLive(`Speech speed changed to ${label}.`);
+    if (restart && session.state === STATE_PLAYING) onRestart();
+    return value;
   }
 
   function populateVoices() {
@@ -118,11 +141,7 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart }) {
   function cycleVoiceSpeed() {
     const current = parseFloat(els.voiceRateInput ? els.voiceRateInput.value : '1.0') || 1.0;
     const nextSpeed = SPEED_STEPS.find(s => s > current + 0.049) ?? SPEED_STEPS[0];
-    if (els.voiceRateInput) els.voiceRateInput.value = nextSpeed;
-    if (els.voiceRateVal) els.voiceRateVal.textContent = `${nextSpeed.toFixed(1)}x`;
-    if (els.audioSpeedBtn) els.audioSpeedBtn.textContent = `${nextSpeed.toFixed(1)}x`;
-    ui.announceLive(`Speech speed changed to ${nextSpeed.toFixed(1)}x.`);
-    if (session.state === STATE_PLAYING) onRestart();
+    setVoiceSpeed(nextSpeed, { announce: true, restart: true });
   }
 
   function bindEvents() {
@@ -136,17 +155,22 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart }) {
         if (session.state === STATE_PLAYING) onRestart();
       });
     }
-    if (els.voiceRateInput && els.voiceRateVal) {
+    if (els.voiceRateInput) {
       els.voiceRateInput.addEventListener('input', () => {
-        const value = clampNumber(els.voiceRateInput.value, 1.0, 0.5, 2.5);
-        els.voiceRateInput.value = value;
-        els.voiceRateVal.textContent = `${value.toFixed(1)}x`;
-        if (els.audioSpeedBtn) els.audioSpeedBtn.textContent = `${value.toFixed(1)}x`;
+        setVoiceSpeed(els.voiceRateInput.value);
       });
       els.voiceRateInput.addEventListener('change', () => {
-        const value = clampNumber(els.voiceRateInput.value, 1.0, 0.5, 2.5);
-        ui.announceLive(`Speech speed changed to ${value.toFixed(1)}x.`);
-        if (session.state === STATE_PLAYING) onRestart();
+        setVoiceSpeed(els.voiceRateInput.value, { announce: true, restart: true });
+      });
+    }
+    if (els.speedChips) {
+      els.speedChips.forEach(chip => {
+        chip.addEventListener('click', () => {
+          const speed = chip.getAttribute('data-speed');
+          if (!speed) return;
+          setVoiceSpeed(speed, { announce: true, restart: true });
+          if (typeof onResetToolbarTimer === 'function') onResetToolbarTimer();
+        });
       });
     }
   }
@@ -157,6 +181,8 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart }) {
     getSelectedVoice,
     initializeVoices,
     populateVoices,
-    renderState
+    renderState,
+    setVoiceSpeed,
+    syncSpeedChips
   };
 }

@@ -89,6 +89,7 @@ export function createReaderNavigation(context, { ui, getSettings }) {
   }
 
   function collapseMobileSheet() {
+    const wasExpanded = Boolean(els.toolbar && els.toolbar.classList.contains('expanded'));
     if (els.toolbar) {
       els.toolbar.classList.remove('expanded');
       if (typeof els.toolbar.removeAttribute === 'function') {
@@ -113,10 +114,12 @@ export function createReaderNavigation(context, { ui, getSettings }) {
         els.mobileFab.setAttribute('aria-label', 'Open Reading Settings');
         els.mobileFab.setAttribute('aria-expanded', 'false');
       }
-      const targetFocus = (runtime.reader.lastActiveElement && typeof document !== 'undefined' && document.contains(runtime.reader.lastActiveElement))
-        ? runtime.reader.lastActiveElement
-        : els.mobileFab;
-      try { targetFocus.focus(); } catch (_err) {}
+      if (wasExpanded) {
+        const targetFocus = (runtime.reader.lastActiveElement && typeof document !== 'undefined' && document.contains(runtime.reader.lastActiveElement))
+          ? runtime.reader.lastActiveElement
+          : els.mobileFab;
+        try { targetFocus.focus(); } catch (_err) {}
+      }
     }
     const settings = getSettings();
     if (settings) settings.resetSettingsSections();

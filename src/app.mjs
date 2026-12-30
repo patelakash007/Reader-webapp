@@ -16,12 +16,11 @@ export function init(documentObject = document) {
   const els = collectElements(documentObject);
   const context = createAppContext(els);
   const ui = createUI(context);
-  const tts = createTTS(context, { ui });
 
   let reader;
-  const settings = createSettings(context, {
-    onResetToolbarTimer: () => reader && reader.resetToolbarTimer()
-  });
+  const onResetToolbarTimer = () => reader && reader.resetToolbarTimer();
+  const tts = createTTS(context, { ui, onResetToolbarTimer });
+  const settings = createSettings(context, { onResetToolbarTimer });
   reader = createReader(context, {
     getSettings: () => settings,
     tts,
@@ -37,19 +36,12 @@ export function init(documentObject = document) {
   tts.bindEvents();
 
   settings.resetSettingsSections();
-  context.state.smartHeadings = true;
   settings.setMode('light', { presetIndex: 0, resetTimer: false });
   settings.resetTypography();
   reader.toggleClearBtn();
   if (els.toolbar) ui.setContainerFocusable(els.toolbar, false);
 
-  const defaultVoiceRate = 1.0;
-  if (els.voiceRateInput) els.voiceRateInput.value = defaultVoiceRate;
-  if (els.voiceRateVal) els.voiceRateVal.textContent = `${defaultVoiceRate.toFixed(1)}x`;
-  if (els.audioSpeedBtn) els.audioSpeedBtn.textContent = `${defaultVoiceRate.toFixed(1)}x`;
-  settings.syncSpeedChips(defaultVoiceRate);
-
+  tts.setVoiceSpeed(1.0);
   tts.initializeVoices();
   pwa.consumeSharedLaunch();
-  return { context, pwa, reader, settings, tts, ui };
 }

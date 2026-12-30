@@ -10,7 +10,7 @@
 .tts-word:hover { background: color-mix(in srgb, var(--accent) 16%, transparent); }
 .tts-word.active {
   background: var(--accent);
-  color: var(--bg) !important;
+  color: var(--on-accent) !important;
   border-radius: 4px;
   box-shadow: 0 0 0 2px var(--accent);
 }
@@ -29,7 +29,7 @@
   gap: 12px;
   padding: 8px 16px;
   background: var(--card);
-  border: 1px solid rgba(154, 53, 36, 0.2);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-radius: 9999px;
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
   backdrop-filter: blur(16px);
@@ -48,7 +48,7 @@
   border-radius: 50%;
   border: 1.5px solid var(--accent);
   background: var(--accent);
-  color: var(--bg);
+  color: var(--on-accent);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -62,7 +62,7 @@
 #audioStopBtn {
   background: transparent;
   color: var(--accent);
-  border-color: rgba(154, 53, 36, 0.3);
+  border-color: color-mix(in srgb, var(--accent) 30%, transparent);
 }
 .audio-bar-info {
   display: flex;
@@ -84,7 +84,7 @@
 .audio-bar-chip {
   background: color-mix(in srgb, var(--accent) 12%, transparent);
   color: var(--accent);
-  border: 1px solid rgba(154, 53, 36, 0.2);
+  border: 1px solid color-mix(in srgb, var(--accent) 22%, transparent);
   border-radius: 12px;
   padding: 4px 10px;
   font-size: 12px;
@@ -93,3 +93,9 @@
   transition: background 0.15s ease;
 }
 .audio-bar-chip:hover { background: color-mix(in srgb, var(--accent) 22%, transparent); }
+
+@media (max-width: 640px) {
+  .audio-player-bar {
+    bottom: calc(92px + env(safe-area-inset-bottom, 0px));
+  }
+}

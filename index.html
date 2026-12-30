@@ -64,7 +64,7 @@
                 <button class="mode-btn active" id="modeLight" type="button" aria-pressed="true"><span aria-hidden="true">&#9728;</span> Light</button>
                 <button class="mode-btn" id="modeDark" type="button" aria-pressed="false"><span aria-hidden="true">&#9790;</span> Dark</button>
               </div>
-              <div class="preset-carousel" id="presetCarousel">
+              <div class="preset-carousel">
                 <button class="preset-arrow" id="arrowLeft" type="button" aria-label="Previous Preset"><span aria-hidden="true">&#10094;</span></button>
                 <div class="preset-window" id="presetWindow" tabindex="0" role="region" aria-label="Reading preset carousel">
                   <div class="preset-track snapping" id="presetTrack"></div>
@@ -91,7 +91,7 @@
                 </div>
                 <button class="reset-chip" id="resetTextBtn" type="button" title="Reset text settings">Reset</button>
               </div>
-              <div class="settings-row compact-sliders">
+              <div class="settings-row">
                 <div class="control-item">
                   <div class="control-label-row">
                     <label for="lineHeightInput">Line</label>
@@ -124,16 +124,16 @@
           </button>
           <div class="settings-section-panel" id="listenSettingsPanel" hidden>
             <div class="settings-panel-inner">
-              <div class="tool-grid compact-tool-grid">
+              <div class="tool-grid">
                 <button class="tb-btn" id="ttsBtn" type="button" title="Start Read Aloud" aria-label="Start Read Aloud" aria-pressed="false"><span aria-hidden="true">&#x1F50A;</span> Read Aloud</button>
                 <button class="tb-btn" id="ttsStopBtn" type="button" title="Stop Read Aloud" aria-label="Stop Read Aloud" disabled><span aria-hidden="true">&#x23F9;</span> Stop</button>
               </div>
               <div class="settings-row listen-row">
-                <div class="control-item voice-control">
+                <div class="control-item">
                   <label for="voiceSelect">Voice</label>
                   <select id="voiceSelect"></select>
                 </div>
-                <div class="control-item speed-control">
+                <div class="control-item">
                   <div class="control-label-row">
                     <label for="voiceRateInput">Speed</label>
                     <span class="value-display" id="voiceRateVal">1.0x</span>

@@ -1,3 +1,4 @@
+import { formatError } from '../core/utils.mjs';
 import { decodeTextBuffer, enforceExtractedTextLimit, getExtension } from '../parser/text-decode.mjs';
 import { extractReadableFromHtml } from '../parser/html-import.mjs';
 
@@ -69,8 +70,7 @@ export async function readLocalReaderFile(file) {
   const safeText = enforceExtractedTextLimit(text, file.name || 'file');
   return {
     text: safeText,
-    name: file.name || 'document',
-    kind: htmlMode ? 'html' : 'text'
+    name: file.name || 'document'
   };
 }
 
@@ -111,14 +111,16 @@ export function createShareAndFiles(context, { ui, reader }) {
       reader.loadTextFlow(result.text);
     } catch (err) {
       ui.hideLoader();
-      ui.showStatus(err && err.message ? err.message : 'Could not open this file.', 'error');
+      ui.showStatus(formatError(err) || 'Could not open this file.', 'error');
     }
   }
 
   function consumeSharedLaunch() {
     if (typeof window === 'undefined' || !window.location) return false;
-    const sharedText = extractSharedTextFromSearch(window.location.search);
-    if (!sharedText) return false;
+    const search = window.location.search || '';
+    const params = new URLSearchParams(search);
+    const hasShareParam = SHARE_QUERY_KEYS.some(key => params.has(key));
+    if (!hasShareParam) return false;
 
     try {
       const url = new URL(window.location.href);
@@ -129,6 +131,9 @@ export function createShareAndFiles(context, { ui, reader }) {
     } catch (_err) {
       // Ignore history errors in restricted frames.
     }
+
+    const sharedText = extractSharedTextFromSearch(search);
+    if (!sharedText) return false;
 
     if (els.pasteArea) els.pasteArea.value = sharedText;
     reader.toggleClearBtn();

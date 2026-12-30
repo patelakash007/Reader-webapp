@@ -44,7 +44,6 @@ export function createUI(context) {
     if (!live) {
       live = document.createElement('div');
       live.id = 'liveAnnouncer';
-      live.className = 'sr-only';
       live.setAttribute('aria-live', 'polite');
       live.style.position = 'absolute';
       live.style.width = '1px';

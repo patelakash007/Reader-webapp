@@ -33,20 +33,8 @@ export function createSettingsDrawer(context, { onResetToolbarTimer, updateTheme
     onResetToolbarTimer();
   }
 
-  function syncSpeedChips(rate) {
-    if (!els.speedChips) return;
-    const numeric = parseFloat(rate);
-    els.speedChips.forEach(chip => {
-      const chipRate = parseFloat(chip.getAttribute('data-speed'));
-      const active = Number.isFinite(numeric) && Math.abs(chipRate - numeric) < 0.05;
-      chip.classList.toggle('active', active);
-      chip.setAttribute('aria-pressed', active ? 'true' : 'false');
-    });
-  }
-
   return {
     resetSettingsSections,
-    syncSpeedChips,
     toggleSettingsSection
   };
 }

@@ -20,11 +20,13 @@ class FakeSynth {
     this.speaking = false;
     this.paused = false;
     this.history = [];
+    this.lastUtterance = null;
     this.onvoiceschanged = null;
   }
   speak(utterance) {
     this.speaking = true;
     this.paused = false;
+    this.lastUtterance = utterance;
     this.history.push({ action: 'speak', text: utterance.text, rate: utterance.rate });
     if (utterance.onstart) utterance.onstart();
   }
@@ -39,6 +41,11 @@ function classList() {
   return {
     add(value) { values.add(value); },
     remove(value) { values.delete(value); },
+    toggle(value, force) {
+      if (force === undefined) values.has(value) ? values.delete(value) : values.add(value);
+      else if (force) values.add(value);
+      else values.delete(value);
+    },
     contains(value) { return values.has(value); }
   };
 }
@@ -93,7 +100,8 @@ class MockDocument {
     const nodes = [];
     const visit = node => {
       if (node.nodeType === 3) {
-        if (!filter || filter.acceptNode(node) !== NodeFilter.FILTER_SKIP) nodes.push(node);
+        const res = filter ? filter.acceptNode(node) : NodeFilter.FILTER_ACCEPT;
+        if (res === NodeFilter.FILTER_ACCEPT) nodes.push(node);
         return;
       }
       node.childNodes.forEach(visit);
@@ -143,12 +151,15 @@ class MockDocument {
   assert.equal(tts.resolveVoiceIndex(sortedVoices, 'anna', 'en-US'), sortedVoices.findIndex(v => v.voiceURI === 'anna'));
   console.log('✓ TTS chunking and voice sorting passed.');
 
-  // 2. DOM word tokenization
+  // 2. DOM word tokenization (and script/style rejection)
   const doc = new MockDocument();
   const article = doc.createElement('article');
   const h1 = doc.createElement('h1');
   h1.appendChild(doc.createTextNode('Chapter One'));
   article.appendChild(h1);
+  const scriptNode = doc.createElement('script');
+  scriptNode.appendChild(doc.createTextNode('ignoredCode()'));
+  article.appendChild(scriptNode);
   const p = doc.createElement('p');
   p.appendChild(doc.createTextNode('This is '));
   const strong = doc.createElement('strong');
@@ -158,6 +169,7 @@ class MockDocument {
 
   const tokenized = tts.tokenizeReaderDOM(article, doc);
   assert.equal(tokenized.spans.length, tokenized.meta.length);
+  assert(!tokenized.text.includes('ignoredCode'), 'Script nodes must be rejected from spoken text');
   tokenized.meta.forEach(word => {
     assert.equal(tokenized.text.slice(word.start, word.end), word.text);
     assert.equal(word.element.getAttribute('data-word-idx'), String(word.index));
@@ -165,7 +177,7 @@ class MockDocument {
   assert.equal(tokenized.spans.find(s => s.textContent === 'bold').parentNode.tagName, 'STRONG');
   console.log('✓ DOM word tokenization passed.');
 
-  // 3. Playback state machine (desktop, long pause, mobile, announcements, voice churn, speed cycle, estimate timer)
+  // 3. Playback state machine, boundary highlight, external interrupt pause, & speed chip sync
   function createFixture(isMobile) {
     const synth = new FakeSynth();
     const spans = Array.from({ length: 9 }, () => ({ classList: classList(), scrollIntoView() {} }));
@@ -198,6 +210,14 @@ class MockDocument {
   desktop.controller.startSpeech(0);
   assert.equal(desktop.session.state, 'playing');
   assert(desktop.session.keepAliveTimer);
+  // Word boundary updates highlight cleanly
+  desktop.synth.lastUtterance.onboundary({ name: 'word', charIndex: 10 });
+  assert.equal(desktop.session.currentWordIndex, 2);
+  // External interrupt pauses instead of skipping ahead
+  desktop.synth.lastUtterance.onerror({ error: 'interrupted' });
+  assert.equal(desktop.session.state, 'paused', 'External interruption must pause cleanly');
+  desktop.controller.resumeSpeech();
+  assert.equal(desktop.session.state, 'playing');
   desktop.controller.pauseSpeech();
   assert.equal(desktop.session.state, 'paused');
   assert.equal(desktop.synth.history.at(-1).action, 'pause');
@@ -244,7 +264,7 @@ class MockDocument {
   annCtrl.stopTTS();
   assert.equal(announcements.filter(a => a === 'Text-to-speech stopped.').length, 1);
 
-  // Voice select churn guard + speed cycling
+  // Voice select churn guard + audioSpeedBtn / speedChips exact synchronization
   let innerHtmlWrites = 0;
   const voiceSelect = { value: '', _h: '', set innerHTML(v) { innerHtmlWrites++; this._h = v; }, get innerHTML() { return this._h; }, appendChild() {} };
   const voiceSynth = new FakeSynth();
@@ -252,19 +272,36 @@ class MockDocument {
     { name: 'Alex', lang: 'en-US', voiceURI: 'alex-uri', default: true },
     { name: 'Samantha', lang: 'en-US', voiceURI: 'sam-uri', default: false }
   ];
-  const voiceCtx = createAppContext({ voiceSelect, voiceRateInput: { value: '1.0' }, voiceRateVal: { textContent: '1.0x' }, audioSpeedBtn: { textContent: '1.0x' } });
+  const makeChip = speed => ({
+    attrs: { 'data-speed': String(speed) },
+    classList: classList(),
+    getAttribute(k) { return this.attrs[k]; },
+    setAttribute(k, v) { this.attrs[k] = v; }
+  });
+  const speedChips = [0.8, 1.0, 1.5, 2.0].map(makeChip);
+  const voiceCtx = createAppContext({
+    voiceSelect,
+    voiceRateInput: { value: '0.8' },
+    voiceRateVal: { textContent: '0.8x' },
+    audioSpeedBtn: { textContent: '0.8x' },
+    speedChips
+  });
   voiceCtx.runtime.tts.supported = true;
   voiceCtx.runtime.tts.synth = voiceSynth;
   const voiceCtrl = tts.createTTS(voiceCtx, { ui: { showStatus() {}, announceLive() {} } });
   voiceCtrl.populateVoices();
   voiceCtrl.populateVoices();
   assert.equal(innerHtmlWrites, 1);
-  voiceCtx.els.voiceRateInput.value = '1.2';
+
+  // Cycling from 0.8 -> 1.0 must immediately activate the 1.0x speed chip (not stay on 0.8x)
   voiceCtrl.cycleVoiceSpeed();
-  assert.equal(voiceCtx.els.voiceRateInput.value, 1.5);
+  assert.equal(voiceCtx.els.voiceRateInput.value, 1.0);
+  assert.equal(speedChips[0].classList.contains('active'), false);
+  assert.equal(speedChips[1].classList.contains('active'), true);
   voiceCtx.els.voiceRateInput.value = '2.0';
   voiceCtrl.cycleVoiceSpeed();
   assert.equal(voiceCtx.els.voiceRateInput.value, 0.8);
+  assert.equal(speedChips[0].classList.contains('active'), true);
 
   // Fallback estimate timer
   const estSynth = new FakeSynth();
@@ -289,7 +326,7 @@ class MockDocument {
   assert(estCtx.runtime.tts.currentWordIndex >= 0);
   estCtrl.stopTTS();
 
-  console.log('✓ TTS engine state machine and audio bar passed.');
+  console.log('✓ TTS engine state machine, external interrupt pause, and speed chip sync passed.');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;

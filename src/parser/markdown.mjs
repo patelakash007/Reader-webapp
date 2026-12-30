@@ -47,7 +47,7 @@ export function isSmartHeading(trimmed) {
   return words.some(w => w.length >= 4) || words.length >= 2;
 }
 
-export function createMarkedInstance() {
+function createMarkedInstance() {
   const instance = new Marked();
   instance.use({
     gfm: true,
@@ -62,7 +62,9 @@ export function createMarkedInstance() {
         const safeHref = normalizeSafeLinkHref(token.href);
         const text = this.parser.parseInline(token.tokens);
         if (!safeHref) return text;
-        return `<a href="${safeHref}" target="_blank" rel="noopener noreferrer">${text}</a>`;
+        const isInternalOrMail = safeHref.startsWith('#') || /^mailto:/i.test(safeHref);
+        const targetAttrs = isInternalOrMail ? '' : ' target="_blank" rel="noopener noreferrer"';
+        return `<a href="${safeHref}"${targetAttrs}>${text}</a>`;
       },
       image(token) {
         return `[Image: ${escapeHtml(token.text || 'image')}]`;
@@ -98,11 +100,6 @@ function countNewlines(str) {
     if (str.charCodeAt(i) === 10) count++;
   }
   return count;
-}
-
-export function parseInline(text) {
-  if (!text) return '';
-  return defaultMarkedInstance.parseInline(String(text));
 }
 
 export function createMarkdownRenderer(smartHeadings = true) {
@@ -168,7 +165,7 @@ export function createMarkdownRenderer(smartHeadings = true) {
     return renderTokens(tokens, tokens.links);
   }
 
-  return { marked, tokenize, renderTokens, render };
+  return { tokenize, renderTokens, render };
 }
 
 export function parseMarkdownToHtml(text, smartHeadings = true) {

@@ -13,7 +13,6 @@ export function createAppContext(els) {
       currentMode: 'light',
       currentTextColor: 'default',
       smartHeadings: true,
-      textSource: 'paste',
       toolbarTimer: null,
       gestureHintTimer: null,
       statusTimer: null,

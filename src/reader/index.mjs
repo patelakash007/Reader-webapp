@@ -1,6 +1,6 @@
-import { cancelPendingRender, getElementTarget, getScrollTop } from '../core/utils.mjs';
+import { formatError, getElementTarget, getScrollTop } from '../core/utils.mjs';
 import { enforceExtractedTextLimit } from '../parser/text-decode.mjs';
-import { createReaderRenderer } from './renderer.mjs';
+import { cancelPendingRender, createReaderRenderer } from './renderer.mjs';
 import { createReaderNavigation } from './navigation.mjs';
 
 export function createReader(context, { ui, tts, getSettings }) {
@@ -31,7 +31,7 @@ export function createReader(context, { ui, tts, getSettings }) {
     if (els.inputView) els.inputView.classList.add('hidden');
     if (els.readerView) els.readerView.classList.add('active');
     if (els.backBtn) els.backBtn.classList.add('show');
-    if (els.toolbar) els.toolbar.classList.remove('hidden-bar', 'force-hidden', 'expanded');
+    if (els.toolbar) els.toolbar.classList.remove('hidden-bar', 'expanded');
     if (els.sheetBackdrop) els.sheetBackdrop.classList.remove('show');
     if (typeof document !== 'undefined' && document.body) {
       document.body.classList.remove('mobile-sheet-active');
@@ -60,22 +60,8 @@ export function createReader(context, { ui, tts, getSettings }) {
     if (els.readerView) els.readerView.classList.remove('active');
     if (els.inputView) els.inputView.classList.remove('hidden');
     if (els.backBtn) els.backBtn.classList.remove('show');
-    if (els.toolbar) {
-      els.toolbar.classList.add('hidden-bar');
-      els.toolbar.classList.remove('expanded');
-    }
-    if (els.sheetBackdrop) els.sheetBackdrop.classList.remove('show');
-    if (typeof document !== 'undefined' && document.body) {
-      document.body.classList.remove('mobile-sheet-active');
-    }
-    if (els.mobileFab) {
-      els.mobileFab.classList.remove('active', 'reader-active');
-      els.mobileFab.setAttribute('aria-expanded', 'false');
-      els.mobileFab.setAttribute('aria-label', 'Open Reading Settings');
-    }
-    const settings = getSettings();
-    if (settings) settings.resetSettingsSections();
-    if (els.toolbar) ui.setContainerFocusable(els.toolbar, false);
+    if (els.toolbar) els.toolbar.classList.add('hidden-bar');
+    if (els.mobileFab) els.mobileFab.classList.remove('reader-active');
     if (els.pasteArea && state.currentText && els.pasteArea.value !== state.currentText) {
       els.pasteArea.value = state.currentText;
     }
@@ -92,7 +78,7 @@ export function createReader(context, { ui, tts, getSettings }) {
     try {
       safeText = enforceExtractedTextLimit(text, 'pasted text');
     } catch (err) {
-      ui.showStatus(err && err.message ? err.message : 'Unknown error', 'error');
+      ui.showStatus(formatError(err), 'error');
       return;
     }
     ui.clearStatus();

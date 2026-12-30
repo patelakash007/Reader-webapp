@@ -21,8 +21,10 @@ function makeClassList() {
   const { createSettings } = await import('../src/settings/index.mjs');
 
   const themesCss = fs.readFileSync(path.join(__dirname, '../styles/themes.css'), 'utf8');
+  const readerCss = fs.readFileSync(path.join(__dirname, '../styles/reader.css'), 'utf8');
+  const baseCss = fs.readFileSync(path.join(__dirname, '../styles/base.css'), 'utf8');
 
-  // 1. 10 Light + 10 Dark presets locked to Ember typography + 0.50/0.30 texture
+  // 1. 10 Light + 10 Dark presets locked to Ember typography + 0.50/0.30 texture + selection contrast
   assert.equal(presets.lightPresets.length, 10);
   assert.equal(presets.darkPresets.length, 10);
   assert.equal(presets.VALID_THEMES.size, 20);
@@ -37,14 +39,28 @@ function makeClassList() {
 
   for (const preset of [...presets.lightPresets, ...presets.darkPresets]) {
     assert(presets.VALID_THEMES.has(preset.theme), `Unknown theme ${preset.theme}`);
-    assert.equal(preset.font, 'editorial', `Preset ${preset.name} must lock Ember editorial serif`);
-    assert.equal(preset.size, 'medium', `Preset ${preset.name} must lock Ember medium font size`);
+    assert.equal(preset.font, 'editorial');
+    assert.equal(preset.size, 'medium');
+    assert.equal(preset.lineHeight, 1.8);
+    assert.equal(preset.letterSpacing, -0.01);
+    assert.equal(preset.margin, 24);
+    assert.equal(preset.maxWidth, 680);
     assert(themesCss.includes(`.theme-${preset.theme} {`), `styles/themes.css missing .theme-${preset.theme}`);
     assert(preset.swatch && preset.swatch.bg && preset.swatch.ink && preset.swatch.accent);
   }
+
   assert(/body::before\s*\{[^}]*opacity:\s*0\.50;/.test(themesCss), '0.50 light noise texture overlay must remain intact');
-  assert(/opacity:\s*0\.30;/.test(themesCss), '0.30 dark noise texture overlay must remain intact');
-  console.log('✓ 20 presets, Ember locked typography, and 0.50/0.30 texture verified.');
+  const darkTextureMatch = themesCss.match(/body:is\(([^)]+)\)::before\s*\{[^}]*opacity:\s*0\.30;/);
+  assert(darkTextureMatch, 'Dark texture selector with 0.30 opacity must exist');
+  for (const dark of presets.darkPresets) {
+    assert(darkTextureMatch[1].includes(`.theme-${dark.theme}`), `Dark texture selector missing .theme-${dark.theme}`);
+  }
+  for (const light of presets.lightPresets) {
+    assert(!darkTextureMatch[1].includes(`.theme-${light.theme}`), `Dark texture selector must not include light .theme-${light.theme}`);
+  }
+  assert(readerCss.includes('font-size-adjust: 0.528;'), 'Reader must lock font-size-adjust: 0.528');
+  assert(baseCss.includes('::selection { background: var(--accent); color: var(--on-accent); }'), 'Selection must use --on-accent for dark-mode contrast');
+  console.log('✓ 20 presets, Ember locked typography, 0.50/0.30 texture, and selection contrast verified.');
 
   // 2. Presets change colors only and preserve user-selected font size + cross-mode wrap
   const originalWindow = global.window;
@@ -64,7 +80,6 @@ function makeClassList() {
       body: { classList: bodyClasses },
       documentElement: { style: { setProperty: (k, v) => { docStyle[k] = v; } } },
       querySelector: () => null,
-      querySelectorAll: () => [],
       getElementById: () => null
     };
 
@@ -93,13 +108,12 @@ function makeClassList() {
 
     settings.setSize('large');
     const fontBefore = docStyle['--body-font'];
-    settings.setMode('dark', { presetIndex: 0, resetTimer: false }); // Ember
+    settings.setMode('dark', { presetIndex: 0, resetTimer: false });
 
     assert(bodyClasses.contains('theme-ember'));
     assert(readerContentClasses.contains('fs-large'), 'Switching presets must preserve user-chosen font size');
     assert.equal(docStyle['--body-font'], fontBefore, 'Switching presets must keep Ember serif font');
 
-    // Cross-mode wrap
     settings.setMode('light', { presetIndex: 0, resetTimer: false });
     settings.prevPreset();
     assert.equal(ctx.state.currentMode, 'dark');

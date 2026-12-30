@@ -1,16 +1,13 @@
-import { DEFAULT_TYPOGRAPHY, VALID_FONTS, VALID_SIZES, fontMap } from '../themes/presets.mjs';
+import { DEFAULT_TYPOGRAPHY, EDITORIAL_FONT, VALID_SIZES } from '../themes/presets.mjs';
 import { clampNumber } from '../core/utils.mjs';
 
 export function createTypography(context, { onResetToolbarTimer }) {
   const { els } = context;
 
-  function setFont(font) {
-    const nextFont = VALID_FONTS.has(font) ? font : 'editorial';
-    const config = fontMap[nextFont];
-    if (!config) return;
+  function applyEditorialFont() {
     if (typeof document !== 'undefined' && document.documentElement?.style) {
-      document.documentElement.style.setProperty('--body-font', config.family);
-      document.documentElement.style.setProperty('--heading-weight', config.weight);
+      document.documentElement.style.setProperty('--body-font', EDITORIAL_FONT.family);
+      document.documentElement.style.setProperty('--heading-weight', EDITORIAL_FONT.weight);
     }
   }
 
@@ -21,8 +18,8 @@ export function createTypography(context, { onResetToolbarTimer }) {
       els.readerContent.classList.remove('fs-small', 'fs-medium', 'fs-large', 'fs-xl');
       els.readerContent.classList.add(`fs-${nextSize}`);
     }
-    if (typeof document !== 'undefined' && typeof document.querySelectorAll === 'function') {
-      document.querySelectorAll('[data-size]').forEach(button => {
+    if (els.sizeButtons) {
+      els.sizeButtons.forEach(button => {
         const active = button.getAttribute('data-size') === nextSize;
         button.classList.toggle('active', active);
         button.setAttribute('aria-pressed', active ? 'true' : 'false');
@@ -42,47 +39,37 @@ export function createTypography(context, { onResetToolbarTimer }) {
     if (!els.letterSpacingInput) return;
     const next = clampNumber(value, -0.01, -0.03, 0.15);
     els.letterSpacingInput.value = next;
-    if (els.letterSpacingVal) els.letterSpacingVal.textContent = `${next}`;
+    if (els.letterSpacingVal) els.letterSpacingVal.textContent = next.toFixed(3).replace(/0$/, '');
     if (els.readerContent) els.readerContent.style.letterSpacing = `${next}em`;
   }
 
   function updateMarginStyle(value) {
     if (!els.readerContent) return;
     const clamped = clampNumber(value, 24, 12, 80);
-    if (els.marginVal) els.marginVal.textContent = `${Math.round(clamped)}px`;
-    let padding = clamped;
-    if (typeof window !== 'undefined' && window.innerWidth <= 640) padding = Math.min(padding, 24);
+    const isMobileViewport = typeof window !== 'undefined' && window.innerWidth <= 640;
+    const padding = isMobileViewport ? Math.min(clamped, 48) : clamped;
+    if (els.marginVal) els.marginVal.textContent = `${Math.round(padding)}px`;
     els.readerContent.style.paddingLeft = `${padding}px`;
     els.readerContent.style.paddingRight = `${padding}px`;
   }
 
-  function setMaxWidth(maxWidth) {
-    if (!els.readerContent || !els.readerContent.style) return;
-    const safeWidth = clampNumber(maxWidth, 680, 540, 820);
-    els.readerContent.style.maxWidth = `${Math.round(safeWidth)}px`;
-  }
-
-  function applyDefaults() {
-    setFont(DEFAULT_TYPOGRAPHY.font);
+  function resetTypography() {
+    applyEditorialFont();
     setSize(DEFAULT_TYPOGRAPHY.size);
     setLineHeight(DEFAULT_TYPOGRAPHY.lineHeight);
     setLetterSpacing(DEFAULT_TYPOGRAPHY.letterSpacing);
     if (els.marginInput) els.marginInput.value = DEFAULT_TYPOGRAPHY.margin;
     updateMarginStyle(DEFAULT_TYPOGRAPHY.margin);
-    setMaxWidth(DEFAULT_TYPOGRAPHY.maxWidth);
-  }
-
-  function resetTypography() {
-    applyDefaults();
+    if (els.readerContent && els.readerContent.style) {
+      els.readerContent.style.maxWidth = `${DEFAULT_TYPOGRAPHY.maxWidth}px`;
+    }
     onResetToolbarTimer();
   }
 
   return {
     resetTypography,
-    setFont,
     setLetterSpacing,
     setLineHeight,
-    setMaxWidth,
     setSize,
     updateMarginStyle
   };

@@ -228,11 +228,10 @@ export function createTTSEngine(context, { ui, bar }) {
       if (generation !== session.speechGeneration || session.finishing) return;
       if (event.error === 'interrupted' || event.error === 'canceled') {
         stopEstimateTimer();
-        if (session.state === STATE_PLAYING && session.chunkIndex < session.chunks.length - 1) {
-          session.chunkIndex += 1;
-          speakChunk(session.chunks[session.chunkIndex], generation);
-        } else if (session.state === STATE_PLAYING) {
-          stopTTS();
+        stopKeepAliveTimer();
+        if (session.state === STATE_PLAYING) {
+          session.visibilityInterrupted = true;
+          setState(STATE_PAUSED);
         }
         return;
       }

@@ -5,26 +5,26 @@ Read this before reviewing, changing, or fixing anything in **Reader Webapp**.
 ## Purpose & Communication
 - **Personal reader web-app** built for daily reading on a phone by a **non-coder**.
 - Explain changes and trade-offs in **plain, short, jargon-free English**.
-- Keep the repo simple: **no release tags, no package numbers, and no heavy tooling**.
+- Keep the repo lean: **no release tags, no version strings, and no heavy tooling**.
 
 ---
 
-## Fast File Map (Jump Straight to the Right File)
+## Fast File Map
 
 | Job | Files |
 | --- | --- |
-| App startup | `index.html`, `script.js`, `src/app.mjs` |
-| Shared state, DOM, UI, storage wipe | `src/core/{state,dom,utils,ui,storage}.mjs` |
-| 20 presets & `0.50`/`0.30` texture | `src/themes/{presets,theme-applier,carousel}.mjs`, `styles/themes.css` |
-| Markdown, HTML import, text decode | `src/parser/{markdown,html-import,text-decode}.mjs` |
-| Reading view, scroll, mobile sheet | `src/reader/{index,renderer,navigation}.mjs`, `styles/reader.css` |
-| 3-tab Settings & Ember typography | `src/settings/{index,drawer,typography}.mjs`, `styles/settings.css` |
-| Share, Paste & Read, files, Install/Update | `src/pwa/{index,share-and-files,install-update}.mjs`, `sw.js`, `manifest.webmanifest` |
-| Read Aloud (TTS) & audio bar | `src/tts/{index,core,engine,bar}.mjs`, `styles/audio.css` |
-| Landing screen & base styles | `styles/{main,base,landing}.css` |
-| Feature tests & checks | `tests/{privacy,parser,themes,settings,reader,pwa,tts}.test.js`, `scripts/{check-syntax,validate-pwa}.js` |
+| App entry | `index.html`, `script.js`, `src/app.mjs` |
+| Shared state, DOM, UI, legacy storage wipe | `src/core/{state,dom,utils,ui,storage}.mjs` |
+| 20 color presets & `0.50`/`0.30` paper texture | `src/themes/{presets,theme-applier,carousel}.mjs`, `styles/themes.css` |
+| Markdown, HTML-to-Markdown import, text decode | `src/parser/{markdown,html-import,text-decode}.mjs` |
+| Reading screen, async render, mobile sheet | `src/reader/{index,renderer,navigation}.mjs`, `styles/reader.css` |
+| 3-tab Settings drawer & Ember typography | `src/settings/{index,drawer,typography}.mjs`, `styles/settings.css` |
+| Android Share, Paste & Read, files, Install/Update | `src/pwa/{index,share-and-files,install-update}.mjs`, `sw.js`, `manifest.webmanifest` |
+| Read Aloud (TTS), voice picker, audio bar & speed | `src/tts/{index,core,engine,bar}.mjs`, `styles/audio.css` |
+| Base & landing styles | `styles/{main,base,landing}.css` |
+| Feature tests & static checks | `tests/{privacy,parser,themes,settings,reader,pwa,tts}.test.js`, `scripts/{check-syntax,validate-pwa}.js` |
 
-*(If you add a new `.mjs` or `.css` file, add it to `APP_SHELL` in `sw.js` — `npm test` checks this automatically.)*
+*(If you add a new `.mjs` or `.css` file, import it from `src/app.mjs` or `styles/main.css` AND list it in `APP_SHELL` in `sw.js` — `npm test` checks reachability and cache parity in both directions.)*
 
 ---
 
@@ -32,51 +32,51 @@ Read this before reviewing, changing, or fixing anything in **Reader Webapp**.
 
 Never remove, weaken, or violate any of these unless the owner explicitly asks:
 
-1. **No Storage:** Literally nothing is ever saved — zero `localStorage`, `sessionStorage`, `indexedDB`, cookies, accounts, or saved preferences. Everything lives strictly in memory and starts fresh every time.
-2. **No History:** No reading history, no saved documents, no bookmarks, and strip Android Share query params from the URL immediately after loading.
-3. **No Third-Party Servers:** Zero CDNs, zero external fonts/scripts, zero analytics, zero backend, and strict CSP (`default-src 'self'`).
-4. **No Libraries & No Dependencies:** Zero npm dependencies, zero frameworks, zero build step. Plain HTML + CSS + ES modules only. *(Do not add any new libraries; `vendor/marked.esm.mjs` is the only existing local offline file.)*
-5. **No Internet Required (Offline-First):** After the first load, the entire app works 100% offline via the network-first Service Worker (`sw.js`) using a single plain cache name (`reader-webapp-shell`). When online, users automatically get fresh files without bumping cache labels.
+1. **No Storage:** Nothing is ever saved — zero `localStorage`, `sessionStorage`, `indexedDB`, cookies, accounts, or saved preferences. Everything lives strictly in memory and starts fresh every time. (`src/core/storage.mjs` only deletes old legacy keys on boot.)
+2. **No History:** No reading history, no saved documents, no bookmarks. Strip incoming Android Share query parameters (`share_title`, `share_text`, `share_url`) from the URL immediately via `history.replaceState`.
+3. **No Third-Party Servers:** Zero CDNs, zero external fonts/scripts/URLs, zero analytics, zero backend, and strict CSP (`default-src 'self'`).
+4. **No Libraries & No Dependencies:** Zero npm dependencies, zero frameworks, zero build step. Plain HTML + CSS + ES modules only. *(`vendor/marked.esm.mjs` is the only existing local offline parser — do not add new libraries.)*
+5. **No Internet Required (Offline-First):** After the first load, the entire app works 100% offline via the network-first Service Worker (`sw.js`) using a single plain cache name (`reader-webapp-shell`). Online visits automatically refresh cached files.
 
 ---
 
 ## Locked-In Features
 
-- **Textured UI:** Keep the noise texture overlay at **`0.50` on Light themes** and **`0.30` on Dark themes** (`body::before` at `z-index: 100` in `styles/themes.css`). Never dim or remove it.
-- **20 Reading Presets (10 Light + 10 Dark):** All presets live in `src/themes/presets.mjs` and `styles/themes.css` and **only change colors** (background, surface, text ink, accent, button contrast, top bar). Every preset shares **Ember's exact locked typography** (`editorial` serif, `medium` size, line `1.80`, spacing `-0.01`, margin `24px`, max-width `680px`, `font-size-adjust: 0.528`) — presets never change font style or font size.
-- **Clean, Short 3-Tab Settings:** Compact `Theme` · `Text` · `Listen` tabs with live slider values, 1-tap `Reset`, and quick TTS speed chips. Keep Settings short and clutter-free.
+- **Paper Texture Overlay:** Keep the noise texture overlay at **`0.50` on Light themes** and **`0.30` on Dark themes** (`body::before` at `z-index: 100` in `styles/themes.css`). Never dim or remove it.
+- **20 Color Presets (10 Light + 10 Dark):** Defined in `src/themes/presets.mjs` and `styles/themes.css`. Presets change **colors only** (background, surface, text ink, accent, button/selection contrast `--on-accent`, top bar). Every preset uses **Ember's locked typography** (`editorial` serif, `medium` size, line `1.80`, spacing `-0.01`, margin `24px`, max-width `680px`, `font-size-adjust: 0.528`) and preserves user-chosen text size and sliders when switching themes.
+- **Compact 3-Tab Settings:** Exclusive `Theme` · `Text` · `Listen` tabs with live slider readouts, 1-tap `Reset`, and quick TTS speed chips synced with the floating audio bar.
 - **Useful PWA Controls:**
-  - **Phone Share (`Share to Reader`)** via `share_target` in `manifest.webmanifest`.
+  - **Share to Reader** via `share_target` in `manifest.webmanifest`.
   - **1-tap `Paste & Read`** button.
-  - **Open local `.md`, `.txt`, `.html` files in memory** (button, drag-and-drop, and `file_handlers` / `launchQueue`) — HTML cleaned safely into Markdown.
+  - **Open local `.md`, `.txt`, `.html` files in memory** (file picker, drag-and-drop, and `file_handlers` / `launchQueue`) with safe HTML-to-Markdown cleaning.
   - **Install App** button and **New update ready — Refresh** banner.
-- **Read Aloud (TTS):** Play, Pause, Stop, voice picker, speed slider + quick chips, synced word highlighting, auto-scroll, and tap-any-word-to-speak.
-- **Safe Markdown:** Escape raw HTML, block unsafe URLs (`javascript:`, etc.), and show safe `[Image: alt]` placeholders.
+- **Read Aloud (TTS):** Play, Pause, Stop, voice picker, speed slider + chips + floating audio bar speed cycle, synchronized word highlighting, auto-scroll, tap-any-word-to-speak, and clean pause on external audio interruptions.
+- **Safe Markdown:** Headings, lists, blockquotes, tables, code blocks, and links. Escape raw HTML, block unsafe URL schemes (`javascript:`, `data:`, `vbscript:`, `file:`, `blob:`, `//`), and render images as safe `[Image: alt]` placeholders.
 
 ---
 
-## Engineering Discipline (No Over-Engineering)
+## Personal App Discipline (No Over-Engineering)
 
-This is a **personal, practical reading app** — **not** an enterprise or production-grade SaaS product.
+This is a **personal, practical reading app** — **not** an enterprise SaaS codebase.
 
 - **Fix real bugs only:**
-  1. App crashes, freezes, or breaks on the phone.
+  1. App crashes, freezes, or layout breaks on mobile/desktop.
   2. Any locked-in feature stops working during normal reading.
   3. Any violation of No Storage, No History, No Third-Party, No Dependencies, or Offline rules.
-  4. Real security bugs (e.g., XSS / script execution from pasted or opened files).
+  4. Real security bugs (e.g., XSS or unsafe script execution from pasted or opened files).
   5. Broken `npm test`.
-- **Do NOT chase 1-in-a-million edge cases:** Ignore microscopic spec edge cases, theoretical scaling concerns, or unrequested refactors/rewrites of working code.
-- **Honest reviews:** When asked to review, if nothing real is broken, say **"No real bugs found"** plainly — never invent minor issues.
-- **Keep files small and focused:** Keep pure logic separate from DOM/screen code and avoid growing giant multi-job files.
+- **Do NOT chase 1-in-a-million edge cases:** Skip theoretical edge cases, enterprise abstractions, and unrequested rewrites of working code.
+- **Be honest in reviews:** If nothing real is broken, say **"No real bugs found"** plainly.
+- **Keep files small and modular:** Separate pure logic from DOM code, avoid dead CSS/JS, and keep every file focused on one job.
 
 ---
 
 ## Verification (Before Committing)
 
-Only **Node.js** is needed (no `npm install`, no browser downloads):
+Only **Node.js** is needed (zero `npm install`, zero browser downloads):
 
 ```sh
 npm test
 ```
 
-*(Optionally check UI visually with `blood-browser` when editing CSS/layout.)*
+*(When changing CSS or layout, also verify visually with `blood-browser`.)*

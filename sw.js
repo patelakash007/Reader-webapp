@@ -63,7 +63,6 @@ function getRequestUrl(request) {
   if (withoutSearch.href === INDEX_URL) {
     return INDEX_URL;
   }
-  if (url.href === ROOT_URL_WITHOUT_TRAILING_SLASH) return ROOT_URL;
   return url.href;
 }
 
@@ -147,12 +146,6 @@ async function networkFirstAsset(request) {
   }
 }
 
-function isVendorRequest(request) {
-  if (!isSameOriginGet(request)) return false;
-  const url = new URL(request.url);
-  return url.pathname.includes('/vendor/');
-}
-
 self.addEventListener('install', event => {
   event.waitUntil((async () => {
     const cache = await caches.open(CACHE_NAME);
@@ -189,7 +182,7 @@ self.addEventListener('fetch', event => {
     return;
   }
 
-  if (isVendorRequest(request) || isCanonicalAppShellRequest(request)) {
+  if (isCanonicalAppShellRequest(request)) {
     event.respondWith(networkFirstAsset(request));
   }
 });

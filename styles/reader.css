@@ -80,7 +80,7 @@
   padding: 0.6em 0 0.6em 1.3em;
   font-style: italic;
   color: var(--text2);
-  background: rgba(154, 53, 36, 0.035);
+  background: color-mix(in srgb, var(--accent) 5%, transparent);
   border-radius: 0 10px 10px 0;
 }
 .reader-content a {
@@ -114,12 +114,34 @@
   font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
   margin: 1.5em 0;
   font-size: 0.85em;
-  border: 1px solid rgba(154, 53, 36, 0.1);
+  border: 1px solid color-mix(in srgb, var(--accent) 14%, transparent);
 }
 .reader-content pre code {
   background: transparent;
   padding: 0;
   color: var(--text);
+}
+
+/* Markdown Tables */
+.reader-content table {
+  display: block;
+  width: 100%;
+  overflow-x: auto;
+  border-collapse: collapse;
+  margin: 1.5em 0;
+  font-size: 0.9em;
+}
+.reader-content th,
+.reader-content td {
+  padding: 0.55em 0.8em;
+  border-bottom: 1px solid color-mix(in srgb, var(--text) 14%, transparent);
+  text-align: left;
+  vertical-align: top;
+}
+.reader-content th {
+  font-weight: 700;
+  border-bottom: 2px solid color-mix(in srgb, var(--accent) 35%, transparent);
+  background: color-mix(in srgb, var(--card) 60%, transparent);
 }
 
 /* Back Button */
@@ -133,7 +155,7 @@
   border-radius: 12px;
   background: var(--toolbar-bg);
   backdrop-filter: blur(14px);
-  border: 1.5px solid rgba(154, 53, 36, 0.16);
+  border: 1.5px solid color-mix(in srgb, var(--accent) 18%, transparent);
   display: none;
   align-items: center;
   justify-content: center;
@@ -145,7 +167,6 @@
   font-family: inherit;
 }
 .back-btn.show { display: flex; }
-.back-btn.force-hidden { display: none !important; }
 
 /* Gesture Hint Pill */
 #gestureHint {
@@ -183,13 +204,6 @@
   pointer-events: none;
 }
 
-@media (min-width: 641px) and (max-width: 960px) {
-  :root { --reader-toolbar-offset: 230px; }
-}
-@media (min-width: 641px) and (max-width: 760px) {
-  :root { --reader-toolbar-offset: 240px; }
-}
-
 @media (max-width: 640px) {
   :root { --reader-toolbar-offset: 76px; }
   .reader-content { padding: 0 20px; }
@@ -199,13 +213,9 @@
   .reader-content.fs-xl { font-size: 24px; }
   .reader-status-message { bottom: calc(96px + env(safe-area-inset-bottom, 0px)); }
   .back-btn {
-    width: 44px;
-    height: 44px;
     top: calc(16px + env(safe-area-inset-top, 0px));
     left: calc(16px + env(safe-area-inset-left, 0px));
     border-radius: 14px;
-    background: var(--toolbar-bg);
-    border-color: rgba(154, 53, 36, 0.15);
   }
   #readerView { padding: var(--reader-toolbar-offset) 0 140px; }
 }

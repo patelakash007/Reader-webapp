@@ -49,6 +49,7 @@ export function collectElements(document) {
     marginInput: document.getElementById('marginInput'),
     marginVal: document.getElementById('marginVal'),
     resetTextBtn: document.getElementById('resetTextBtn'),
+    sizeButtons: Array.from(document.querySelectorAll('[data-size]')),
     speedChips: Array.from(document.querySelectorAll('[data-speed]')),
     mobileFab: document.getElementById('mobileFab'),
     sheetBackdrop: document.getElementById('sheetBackdrop'),

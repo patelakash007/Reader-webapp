@@ -1,37 +1,17 @@
 export const VALID_SIZES = new Set(['small', 'medium', 'large', 'xl']);
 
-export const VALID_FONTS = new Set([
-  'editorial', 'literary', 'print', 'humanist', 'grotesk', 'mono',
-  'serif', 'sans', 'system'
-]);
-
 export const VALID_THEMES = new Set([
   'linen', 'atelier', 'vellum', 'broadsheet', 'botanical', 'saffron', 'porcelain', 'wisteria', 'draft', 'inkwell',
   'ember', 'obsidian', 'espresso', 'abyss', 'canopy', 'velvet', 'terminal', 'fjord', 'mulberry', 'beacon'
 ]);
 
-const EDITORIAL_STACK = 'Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif';
-const LITERARY_STACK = 'Charter, "Bitstream Charter", "Sitka Text", Cambria, "Times New Roman", serif';
-const PRINT_STACK = '"Times New Roman", Times, "Liberation Serif", Georgia, serif';
-const HUMANIST_STACK = '"Optima", "Candara", "Noto Sans", system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif';
-const GROTESK_STACK = 'system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif';
-const MONO_STACK = 'ui-monospace, "Cascadia Code", "Fira Code", "SFMono-Regular", Menlo, Consolas, monospace';
-
-export const fontMap = {
-  editorial: { family: EDITORIAL_STACK, weight: 600 },
-  literary: { family: LITERARY_STACK, weight: 600 },
-  print: { family: PRINT_STACK, weight: 700 },
-  humanist: { family: HUMANIST_STACK, weight: 600 },
-  grotesk: { family: GROTESK_STACK, weight: 700 },
-  mono: { family: MONO_STACK, weight: 600 },
-  serif: { family: EDITORIAL_STACK, weight: 600 },
-  sans: { family: GROTESK_STACK, weight: 600 },
-  system: { family: GROTESK_STACK, weight: 600 }
+export const EDITORIAL_FONT = {
+  family: 'Georgia, "Iowan Old Style", "Palatino Linotype", "Book Antiqua", Palatino, serif',
+  weight: 600
 };
 
 export const DEFAULT_TYPOGRAPHY = {
   font: 'editorial',
-  fontLabel: 'Editorial Serif',
   size: 'medium',
   lineHeight: 1.8,
   letterSpacing: -0.01,

@@ -18,28 +18,41 @@ function walkFiles(dir, ext) {
   const rootDir = path.resolve(__dirname, '..');
   const { cleanupLegacyBrowserStorage } = await import('../src/core/storage.mjs');
 
-  // 1. Strict CSP, zero third-party CDNs, zero browser storage writes across all source & CSS files
+  // 1. Strict CSP, zero third-party URLs, zero browser storage writes across every app file
   const indexHtml = fs.readFileSync(path.join(rootDir, 'index.html'), 'utf8');
+  const scriptJs = fs.readFileSync(path.join(rootDir, 'script.js'), 'utf8');
   const swJs = fs.readFileSync(path.join(rootDir, 'sw.js'), 'utf8');
+  const manifest = fs.readFileSync(path.join(rootDir, 'manifest.webmanifest'), 'utf8');
   const cssFiles = walkFiles(path.join(rootDir, 'styles'), '.css');
   const srcFiles = walkFiles(path.join(rootDir, 'src'), '.mjs');
 
   assert(indexHtml.includes('Content-Security-Policy'), 'index.html must include Content-Security-Policy');
   assert(indexHtml.includes("default-src 'self'"), 'CSP must restrict default-src to self');
 
-  const staticBundle = indexHtml + swJs + cssFiles.map(f => fs.readFileSync(f, 'utf8')).join('\n');
-  assert(!/cdn(js)?|unpkg|jsdelivr/i.test(staticBundle), 'HTML, CSS, and SW must not reference external CDNs');
+  // Strip benign XML namespace URLs (e.g., http://www.w3.org/2000/svg) before checking for external URLs
+  const hasExternalUrl = text => /https?:\/\/(?!www\.w3\.org\/)/i.test(text);
+
+  for (const [label, content] of [
+    ['index.html', indexHtml],
+    ['script.js', scriptJs],
+    ['sw.js', swJs],
+    ['manifest.webmanifest', manifest],
+    ...cssFiles.map(f => [path.relative(rootDir, f), fs.readFileSync(f, 'utf8')]),
+    ...srcFiles.map(f => [path.relative(rootDir, f), fs.readFileSync(f, 'utf8')])
+  ]) {
+    assert(!hasExternalUrl(content), `${label} must not reference external third-party URLs`);
+    assert(!/cdn(js)?|unpkg|jsdelivr/i.test(content), `${label} must not reference external CDNs`);
+  }
 
   for (const filePath of srcFiles) {
     const rel = path.relative(rootDir, filePath);
     const content = fs.readFileSync(filePath, 'utf8');
-    assert(!/cdn(js)?|unpkg|jsdelivr/i.test(content), `${rel} must not reference external CDNs`);
     assert(!/indexedDB|document\.cookie/i.test(content), `${rel} must not use IndexedDB or cookies`);
     if (rel !== path.join('src', 'core', 'storage.mjs')) {
       assert(!/localStorage|sessionStorage/.test(content), `${rel} must not access browser storage`);
     }
   }
-  console.log(`✓ Zero storage, zero CDNs, and strict CSP verified across ${srcFiles.length} JS + ${cssFiles.length} CSS files.`);
+  console.log(`✓ Zero storage, zero external URLs, and strict CSP verified across ${srcFiles.length} JS + ${cssFiles.length} CSS files.`);
 
   // 2. Legacy browser storage cleanup removes only known reader_* keys and preserves unrelated keys
   const originalWindow = Object.getOwnPropertyDescriptor(globalThis, 'window');
