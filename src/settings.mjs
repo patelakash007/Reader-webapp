@@ -100,6 +100,7 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
 
   function applyPresetTypography(preset) {
     if (!preset) return;
+    if (preset.font) setFont(preset.font);
     if (preset.size) setSize(preset.size);
     if (preset.lineHeight !== undefined) setLineHeight(preset.lineHeight);
     if (preset.letterSpacing !== undefined) setLetterSpacing(preset.letterSpacing);
@@ -116,7 +117,6 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
     const preset = list[safeIndex];
     if (!preset) return;
     state.currentPresetIndex = safeIndex;
-    setFont(preset.font);
     setTheme(preset.theme);
     setTextColor(preset.color);
     if (preset.swatch && preset.swatch.bg) updateThemeColorMeta(preset.swatch.bg);

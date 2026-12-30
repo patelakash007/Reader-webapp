@@ -215,8 +215,8 @@ const path = require('node:path');
   assert.deepStrictEqual(constants.darkPresets.map(preset => preset.name), expectedDarkNames);
   [...constants.lightPresets, ...constants.darkPresets].forEach(preset => {
     assert(constants.VALID_THEMES.has(preset.theme), `Unknown theme ${preset.theme}`);
-    assert(constants.VALID_FONTS.has(preset.font), `Unknown font ${preset.font}`);
-    assert(constants.VALID_SIZES.has(preset.size), `Unknown size ${preset.size}`);
+    assert.strictEqual(preset.font, 'editorial', `Preset ${preset.name} must lock Ember editorial serif font`);
+    assert.strictEqual(preset.size, 'medium', `Preset ${preset.name} must lock Ember medium font size`);
     assert(styleSource.includes(`.theme-${preset.theme} {`), `style.css missing .theme-${preset.theme}`);
     assert(preset.name && preset.desc && preset.color);
     assert(typeof preset.lineHeight === 'number' && preset.lineHeight >= 1.4 && preset.lineHeight <= 2.6);
