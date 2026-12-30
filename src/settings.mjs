@@ -1,4 +1,5 @@
 import {
+  DEFAULT_TYPOGRAPHY,
   VALID_FONTS,
   VALID_SIZES,
   VALID_THEMES,
@@ -118,7 +119,6 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
     setFont(preset.font);
     setTheme(preset.theme);
     setTextColor(preset.color);
-    applyPresetTypography(preset);
     if (preset.swatch && preset.swatch.bg) updateThemeColorMeta(preset.swatch.bg);
     setTrackPosition(safeIndex, options.animate !== false);
     updateDots();
@@ -216,17 +216,7 @@ export function createSettings(context, { ui: _ui, onResetToolbarTimer, isMobile
   }
 
   function resetTypography() {
-    const preset = getPresets()[state.currentPresetIndex];
-    if (preset) {
-      applyPresetTypography(preset);
-    } else {
-      setSize('medium');
-      setLineHeight(1.9);
-      setLetterSpacing(-0.01);
-      if (els.marginInput) els.marginInput.value = 28;
-      updateMarginStyle(28);
-      setMaxWidth(660);
-    }
+    applyPresetTypography(DEFAULT_TYPOGRAPHY);
     onResetToolbarTimer();
   }
 

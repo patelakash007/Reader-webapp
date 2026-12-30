@@ -44,6 +44,7 @@ export function init(documentObject = document) {
   settings.resetSettingsSections();
   context.state.smartHeadings = true;
   settings.setMode('light', { presetIndex: 0, resetTimer: false });
+  settings.resetTypography();
   reader.toggleClearBtn();
   if (els.toolbar) ui.setContainerFocusable(els.toolbar, false);
 

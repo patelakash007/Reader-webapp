@@ -31,6 +31,14 @@ export const fontMap = {
   system: { family: GROTESK_STACK, weight: 600, url: null }
 };
 
+export const DEFAULT_TYPOGRAPHY = {
+  size: 'medium',
+  lineHeight: 1.8,
+  letterSpacing: -0.01,
+  margin: 24,
+  maxWidth: 680
+};
+
 export const lightPresets = [
   {
     name: 'Linen',
@@ -38,13 +46,9 @@ export const lightPresets = [
     font: 'editorial',
     fontLabel: 'Editorial Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.9,
-    letterSpacing: -0.01,
-    margin: 28,
-    maxWidth: 660,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#faf6ef', ink: '#261e18', accent: '#a23b26' },
-    desc: 'Warm linen book · Serif · M'
+    desc: 'Warm linen book · Serif'
   },
   {
     name: 'Atelier',
@@ -52,13 +56,9 @@ export const lightPresets = [
     font: 'grotesk',
     fontLabel: 'Modern Sans',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.75,
-    letterSpacing: -0.015,
-    margin: 24,
-    maxWidth: 680,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#fcfcfc', ink: '#161618', accent: '#1c1c20' },
-    desc: 'Crisp studio white · Sans · M'
+    desc: 'Crisp studio white · Sans'
   },
   {
     name: 'Vellum',
@@ -66,13 +66,9 @@ export const lightPresets = [
     font: 'literary',
     fontLabel: 'Literary Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.95,
-    letterSpacing: 0,
-    margin: 32,
-    maxWidth: 640,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#f4ead5', ink: '#3a2a1a', accent: '#924c14' },
-    desc: 'Rich sepia paperback · Serif · M'
+    desc: 'Rich sepia paperback · Serif'
   },
   {
     name: 'Broadsheet',
@@ -80,13 +76,9 @@ export const lightPresets = [
     font: 'print',
     fontLabel: 'Print Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.7,
-    letterSpacing: -0.005,
-    margin: 20,
-    maxWidth: 720,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#f1eee5', ink: '#1d1d1b', accent: '#8f1d1d' },
-    desc: 'Sharp classic print · Times · M'
+    desc: 'Sharp classic print · Times'
   },
   {
     name: 'Botanical',
@@ -94,13 +86,9 @@ export const lightPresets = [
     font: 'humanist',
     fontLabel: 'Humanist Sans',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.9,
-    letterSpacing: 0.005,
-    margin: 28,
-    maxWidth: 660,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#eef3ec', ink: '#1a2b20', accent: '#266141' },
-    desc: 'Calm sage study · Humanist · M'
+    desc: 'Calm sage study · Humanist'
   },
   {
     name: 'Saffron',
@@ -108,13 +96,9 @@ export const lightPresets = [
     font: 'editorial',
     fontLabel: 'Editorial Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.85,
-    letterSpacing: 0,
-    margin: 28,
-    maxWidth: 650,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#fff9e8', ink: '#382208', accent: '#b35409' },
-    desc: 'Sunlit golden paper · Serif · M'
+    desc: 'Sunlit golden paper · Serif'
   },
   {
     name: 'Porcelain',
@@ -122,13 +106,9 @@ export const lightPresets = [
     font: 'humanist',
     fontLabel: 'Humanist Sans',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.8,
-    letterSpacing: -0.01,
-    margin: 24,
-    maxWidth: 690,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#f4f7fb', ink: '#142336', accent: '#1d5fa8' },
-    desc: 'Cool daylight clarity · Sans · M'
+    desc: 'Cool daylight clarity · Sans'
   },
   {
     name: 'Wisteria',
@@ -136,13 +116,9 @@ export const lightPresets = [
     font: 'literary',
     fontLabel: 'Literary Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.95,
-    letterSpacing: 0.005,
-    margin: 32,
-    maxWidth: 650,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#f7f2fc', ink: '#2a1b3d', accent: '#6d38b8' },
-    desc: 'Soft lilac prose · Serif · M'
+    desc: 'Soft lilac prose · Serif'
   },
   {
     name: 'Draft',
@@ -150,13 +126,9 @@ export const lightPresets = [
     font: 'mono',
     fontLabel: 'Monospace',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.75,
-    letterSpacing: 0,
-    margin: 20,
-    maxWidth: 740,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#f8f9fa', ink: '#1e242b', accent: '#0d60b8' },
-    desc: 'Clean technical notes · Mono · M'
+    desc: 'Clean technical notes · Mono'
   },
   {
     name: 'Inkwell',
@@ -164,13 +136,9 @@ export const lightPresets = [
     font: 'grotesk',
     fontLabel: 'Modern Sans',
     color: 'high',
-    size: 'medium',
-    lineHeight: 1.9,
-    letterSpacing: 0.01,
-    margin: 24,
-    maxWidth: 680,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#ffffff', ink: '#000000', accent: '#000000' },
-    desc: 'High-contrast crisp · Sans · M'
+    desc: 'High-contrast crisp · Sans'
   }
 ];
 
@@ -181,13 +149,9 @@ export const darkPresets = [
     font: 'editorial',
     fontLabel: 'Editorial Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.9,
-    letterSpacing: 0,
-    margin: 28,
-    maxWidth: 660,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#191614', ink: '#f0e7db', accent: '#d96b43' },
-    desc: 'Warm charcoal & ember · Serif · M'
+    desc: 'Warm charcoal & ember · Serif'
   },
   {
     name: 'Obsidian',
@@ -195,13 +159,9 @@ export const darkPresets = [
     font: 'grotesk',
     fontLabel: 'Modern Sans',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.8,
-    letterSpacing: -0.01,
-    margin: 24,
-    maxWidth: 680,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#050506', ink: '#e6e6eb', accent: '#f07167' },
-    desc: 'Pure OLED midnight · Sans · M'
+    desc: 'Pure OLED midnight · Sans'
   },
   {
     name: 'Espresso',
@@ -209,13 +169,9 @@ export const darkPresets = [
     font: 'literary',
     fontLabel: 'Literary Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 2.0,
-    letterSpacing: 0.005,
-    margin: 32,
-    maxWidth: 640,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#1d1713', ink: '#efe3d2', accent: '#e0a458' },
-    desc: 'Dark roast bookroom · Serif · M'
+    desc: 'Dark roast bookroom · Serif'
   },
   {
     name: 'Abyss',
@@ -223,13 +179,9 @@ export const darkPresets = [
     font: 'humanist',
     fontLabel: 'Humanist Sans',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.85,
-    letterSpacing: 0,
-    margin: 28,
-    maxWidth: 680,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#0c1624', ink: '#e2ecf7', accent: '#56b4f5' },
-    desc: 'Deep ocean navy · Humanist · M'
+    desc: 'Deep ocean navy · Humanist'
   },
   {
     name: 'Canopy',
@@ -237,13 +189,9 @@ export const darkPresets = [
     font: 'editorial',
     fontLabel: 'Editorial Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.95,
-    letterSpacing: 0.005,
-    margin: 28,
-    maxWidth: 660,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#131e17', ink: '#e1ece2', accent: '#76c48a' },
-    desc: 'Quiet moss forest · Serif · M'
+    desc: 'Quiet moss forest · Serif'
   },
   {
     name: 'Velvet',
@@ -251,13 +199,9 @@ export const darkPresets = [
     font: 'literary',
     fontLabel: 'Literary Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.9,
-    letterSpacing: 0,
-    margin: 32,
-    maxWidth: 650,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#151221', ink: '#eae4f7', accent: '#b794f4' },
-    desc: 'Deep indigo dusk · Serif · M'
+    desc: 'Deep indigo dusk · Serif'
   },
   {
     name: 'Terminal',
@@ -265,13 +209,9 @@ export const darkPresets = [
     font: 'mono',
     fontLabel: 'Monospace',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.75,
-    letterSpacing: 0,
-    margin: 20,
-    maxWidth: 740,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#111418', ink: '#dce4ee', accent: '#5cd68d' },
-    desc: 'Crisp phosphor code · Mono · M'
+    desc: 'Crisp phosphor code · Mono'
   },
   {
     name: 'Fjord',
@@ -279,13 +219,9 @@ export const darkPresets = [
     font: 'humanist',
     fontLabel: 'Humanist Sans',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.85,
-    letterSpacing: -0.005,
-    margin: 24,
-    maxWidth: 680,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#1f2630', ink: '#e3eaf2', accent: '#82c7d9' },
-    desc: 'Cool arctic slate · Sans · M'
+    desc: 'Cool arctic slate · Sans'
   },
   {
     name: 'Mulberry',
@@ -293,13 +229,9 @@ export const darkPresets = [
     font: 'editorial',
     fontLabel: 'Editorial Serif',
     color: 'default',
-    size: 'medium',
-    lineHeight: 1.9,
-    letterSpacing: 0.005,
-    margin: 28,
-    maxWidth: 660,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#1e141b', ink: '#f4e6ef', accent: '#f29cb8' },
-    desc: 'Cozy plum evening · Serif · M'
+    desc: 'Cozy plum evening · Serif'
   },
   {
     name: 'Beacon',
@@ -307,13 +239,9 @@ export const darkPresets = [
     font: 'grotesk',
     fontLabel: 'Modern Sans',
     color: 'high',
-    size: 'medium',
-    lineHeight: 1.95,
-    letterSpacing: 0.015,
-    margin: 24,
-    maxWidth: 680,
+    ...DEFAULT_TYPOGRAPHY,
     swatch: { bg: '#0e0e10', ink: '#ffffff', accent: '#facc15' },
-    desc: 'High-contrast night · Sans · M'
+    desc: 'High-contrast night · Sans'
   }
 ];
 
