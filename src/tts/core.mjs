@@ -90,6 +90,21 @@ export function resolveVoiceIndex(voices, previousSelection, userLanguage = 'en-
   return selectedIndex;
 }
 
+function isPrecededByBr(textNode, block) {
+  let cur = textNode;
+  while (cur && cur !== block) {
+    let prev = cur.previousSibling;
+    while (prev && prev.nodeType === 3 && (!prev.nodeValue || !prev.nodeValue.trim())) {
+      prev = prev.previousSibling;
+    }
+    if (prev) {
+      return prev.nodeType === 1 && String(prev.tagName || '').toLowerCase() === 'br';
+    }
+    cur = cur.parentNode;
+  }
+  return false;
+}
+
 export function tokenizeReaderDOM(containerElement, documentObject = document) {
   const wordSpans = [];
   const wordMeta = [];
@@ -123,7 +138,7 @@ export function tokenizeReaderDOM(containerElement, documentObject = document) {
   textNodes.forEach(textNode => {
     const text = textNode.nodeValue;
     const parentBlock = textNode.parentElement
-      ? textNode.parentElement.closest('p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, table')
+      ? textNode.parentElement.closest('p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, table')
       : null;
 
     if (parentBlock && lastBlockElement && parentBlock !== lastBlockElement) {
@@ -135,11 +150,11 @@ export function tokenizeReaderDOM(containerElement, documentObject = document) {
         trailingNewlines = 2;
         trailingWhitespace = true;
       }
-    } else if (currentLen > 0 && !trailingWhitespace) {
-      textParts.push(' ');
+    } else if (currentLen > 0 && !trailingWhitespace && isPrecededByBr(textNode, parentBlock)) {
+      textParts.push('\n');
       currentLen += 1;
       trailingWhitespace = true;
-      trailingNewlines = 0;
+      trailingNewlines = 1;
     }
     lastBlockElement = parentBlock;
 

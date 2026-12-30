@@ -5,14 +5,28 @@ function collapseInlineWhitespace(text) {
   return String(text || '').replace(/\s+/g, ' ');
 }
 
+const BASIC_HTML_ENTITIES = {
+  '&nbsp;': ' ',
+  '&amp;': '&',
+  '&lt;': '<',
+  '&gt;': '>',
+  '&quot;': '"',
+  '&#39;': "'",
+  '&#039;': "'",
+  '&#x27;': "'"
+};
+
 function decodeBasicHtmlEntities(text) {
-  return String(text || '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#(?:0?39|x27);/gi, "'");
+  return String(text || '').replace(
+    /&(?:nbsp|amp|lt|gt|quot|#0?39|#x27);/gi,
+    entity => BASIC_HTML_ENTITIES[entity.toLowerCase()] || entity
+  );
+}
+
+function wrapInlineEmphasis(childrenText, marker) {
+  const match = String(childrenText || '').match(/^(\s*)([\s\S]*?)(\s*)$/);
+  if (!match || !match[2]) return String(childrenText || '');
+  return `${match[1]}${marker}${match[2]}${marker}${match[3]}`;
 }
 
 function longestBacktickRun(text) {
@@ -99,12 +113,10 @@ function convertDomNodeToMarkdown(node, listDepth = 0, domDepth = 0) {
     return para ? `\n\n${para}\n\n` : '';
   }
   if (tag === 'strong' || tag === 'b') {
-    const inner = childrenText.trim();
-    return inner ? `**${inner}**` : '';
+    return wrapInlineEmphasis(childrenText, '**');
   }
   if (tag === 'em' || tag === 'i') {
-    const inner = childrenText.trim();
-    return inner ? `*${inner}*` : '';
+    return wrapInlineEmphasis(childrenText, '*');
   }
   if (tag === 'a') {
     const label = childrenText.trim();

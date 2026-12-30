@@ -1,5 +1,6 @@
 const fs = require('node:fs');
 const path = require('node:path');
+const { pathToFileURL } = require('node:url');
 const { spawnSync } = require('node:child_process');
 
 const rootDir = path.resolve(__dirname, '..');
@@ -66,7 +67,7 @@ function getRelativeImports(filePath) {
         process.exit(1);
       }
       if (edge.named.length) {
-        const mod = await import(edge.targetPath);
+        const mod = await import(pathToFileURL(edge.targetPath).href);
         for (const name of edge.named) {
           if (!(name in mod)) {
             console.error(`Missing export '${name}' from ${edge.relative} imported by ${path.relative(rootDir, current)}`);

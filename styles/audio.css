@@ -22,6 +22,7 @@
   left: 50%;
   transform: translate3d(-50%, 120%, 0);
   opacity: 0;
+  visibility: hidden;
   pointer-events: none;
   z-index: 950;
   display: flex;
@@ -34,13 +35,15 @@
   box-shadow: 0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 8px rgba(0, 0, 0, 0.06);
   backdrop-filter: blur(16px);
   -webkit-backdrop-filter: blur(16px);
-  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease;
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease, visibility 0s linear 0.3s;
   max-width: calc(100vw - 32px);
 }
 .audio-player-bar.active {
   transform: translate3d(-50%, 0, 0);
   opacity: 1;
+  visibility: visible;
   pointer-events: auto;
+  transition: transform 0.3s cubic-bezier(0.2, 0.8, 0.2, 1), opacity 0.3s ease, visibility 0s linear 0s;
 }
 .audio-bar-btn {
   width: 36px;

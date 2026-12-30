@@ -132,7 +132,7 @@ async function testInstallAndActivatePlainCache() {
   await drainWaitUntil();
 
   assert.equal(fetchCalls.length, appShellCount, 'install should precache exact APP_SHELL count');
-  assert.equal(self.skipWaitingCalls > 0, true);
+  assert.equal(self.skipWaitingCalls, 0, 'install should defer skipWaiting until SKIP_WAITING message');
   assert.equal(cachesByName.has('reader-webapp-shell'), true);
 
   const shellCache = cachesByName.get('reader-webapp-shell');
@@ -190,10 +190,20 @@ async function testCanonicalNavigationAndShareOfflineFallback() {
   eventHandlers.get('fetch')(navEvent);
   assert.equal((await navEvent.responses[0]).body, 'cached-shell');
 
-  queueFetch(new Error('offline'));
-  const shareEvent = makeEvent({ request: new FakeRequest('https://reader.example.test/?share_title=Hello&share_text=World', { mode: 'navigate' }) });
+  fetchCalls.length = 0;
+  const shareEvent = makeEvent({ request: new FakeRequest('https://reader.example.test/?share_title=Hello&share_text=PrivateSecret', { mode: 'navigate' }) });
   eventHandlers.get('fetch')(shareEvent);
   assert.equal((await shareEvent.responses[0]).body, 'cached-shell');
+  assert.equal(fetchCalls.length, 0, 'share_target navigation must serve cached shell without sending shared text over the network');
+
+  // Even with an empty cache, share_target navigation must strip share query params before fetching
+  await cache.delete(new FakeRequest('https://reader.example.test/index.html'));
+  queueFetch(new FakeResponse('fresh-shell'));
+  const uncachedShareEvent = makeEvent({ request: new FakeRequest('https://reader.example.test/?share_title=Secret&share_text=Body&share_url=https://example.com', { mode: 'navigate' }) });
+  eventHandlers.get('fetch')(uncachedShareEvent);
+  assert.equal((await uncachedShareEvent.responses[0]).body, 'fresh-shell');
+  assert.equal(fetchCalls.length, 1);
+  assert.equal(fetchCalls[0].request.url, 'https://reader.example.test/', 'uncached share_target fetch must strip share query params');
 }
 
 async function testNonCanonicalNavigationPreservesErrors() {
@@ -249,16 +259,36 @@ async function testShareLaunchUrlStrippingAndInstallUpdate() {
     assert.equal(pwa.consumeSharedLaunch(), false);
     assert.equal(replacedUrls.at(-1), '/', 'Blank share params must also be stripped from URL');
 
-    // Update banner & SKIP_WAITING trigger
+    // Update banner & SKIP_WAITING trigger waits for controllerchange before reloading
+    const originalNavigator = Object.getOwnPropertyDescriptor(globalThis, 'navigator');
     let postedMessage = null;
     let reloaded = false;
+    let controllerChangeHandler = null;
     global.window.location.reload = () => { reloaded = true; };
-    pwa.showUpdateBanner({ postMessage: msg => { postedMessage = msg; } });
-    assert.equal(ctx.els.updateBanner.hidden, false);
-    pwa.applyPendingUpdate();
-    assert.equal(ctx.els.updateBanner.hidden, true);
-    assert.deepEqual(postedMessage, { type: 'SKIP_WAITING' });
-    assert.equal(reloaded, true);
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      writable: true,
+      value: {
+        serviceWorker: {
+          addEventListener(type, fn) { if (type === 'controllerchange') controllerChangeHandler = fn; },
+          removeEventListener() {}
+        }
+      }
+    });
+    try {
+      pwa.showUpdateBanner({ postMessage: msg => { postedMessage = msg; } });
+      assert.equal(ctx.els.updateBanner.hidden, false);
+      pwa.applyPendingUpdate();
+      assert.equal(ctx.els.updateBanner.hidden, true);
+      assert.deepEqual(postedMessage, { type: 'SKIP_WAITING' });
+      assert.equal(reloaded, false, 'applyPendingUpdate must wait for controllerchange before reloading');
+      assert.equal(typeof controllerChangeHandler, 'function');
+      controllerChangeHandler();
+      assert.equal(reloaded, true, 'page must reload once controllerchange fires');
+    } finally {
+      if (originalNavigator) Object.defineProperty(globalThis, 'navigator', originalNavigator);
+      else delete globalThis.navigator;
+    }
   } finally {
     global.window = originalWindow;
   }

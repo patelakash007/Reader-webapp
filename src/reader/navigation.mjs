@@ -20,7 +20,6 @@ export function createReaderNavigation(context, { ui, getSettings }) {
       state.toolbarTimer = window.setTimeout(() => {
         if (typeof document !== 'undefined' && els.toolbar.contains(document.activeElement)) return;
         els.toolbar.classList.add('hidden-bar');
-        ui.setContainerFocusable(els.toolbar, false);
       }, 3500);
     }
   }
@@ -88,7 +87,7 @@ export function createReaderNavigation(context, { ui, getSettings }) {
     }
   }
 
-  function collapseMobileSheet() {
+  function collapseMobileSheet({ restoreFocus = true } = {}) {
     const wasExpanded = Boolean(els.toolbar && els.toolbar.classList.contains('expanded'));
     if (els.toolbar) {
       els.toolbar.classList.remove('expanded');
@@ -103,7 +102,7 @@ export function createReaderNavigation(context, { ui, getSettings }) {
       }
     }
     if (els.sheetBackdrop) els.sheetBackdrop.classList.remove('show');
-    ui.setContainerFocusable(els.toolbar, false);
+    ui.setContainerFocusable(els.toolbar, !isMobileSheetLayout());
     if (typeof document !== 'undefined' && document.body) {
       document.body.classList.remove('mobile-sheet-active');
     }
@@ -114,7 +113,7 @@ export function createReaderNavigation(context, { ui, getSettings }) {
         els.mobileFab.setAttribute('aria-label', 'Open Reading Settings');
         els.mobileFab.setAttribute('aria-expanded', 'false');
       }
-      if (wasExpanded) {
+      if (wasExpanded && restoreFocus) {
         const targetFocus = (runtime.reader.lastActiveElement && typeof document !== 'undefined' && document.contains(runtime.reader.lastActiveElement))
           ? runtime.reader.lastActiveElement
           : els.mobileFab;
@@ -125,10 +124,27 @@ export function createReaderNavigation(context, { ui, getSettings }) {
     if (settings) settings.resetSettingsSections();
   }
 
+  function reconcileLayoutOnResize() {
+    if (!els.readerView || !els.readerView.classList.contains('active') || !els.toolbar) return;
+    if (isMobileSheetLayout()) {
+      if (typeof window !== 'undefined' && window.clearTimeout) window.clearTimeout(state.toolbarTimer);
+      els.toolbar.classList.remove('hidden-bar');
+      ui.setContainerFocusable(els.toolbar, els.toolbar.classList.contains('expanded'));
+      return;
+    }
+    if (els.toolbar.classList.contains('expanded')) {
+      collapseMobileSheet({ restoreFocus: false });
+    }
+    els.toolbar.classList.remove('hidden-bar');
+    ui.setContainerFocusable(els.toolbar, true);
+    resetToolbarTimer();
+  }
+
   return {
     collapseMobileSheet,
     expandMobileSheet,
     isMobileSheetLayout,
+    reconcileLayoutOnResize,
     resetToolbarTimer,
     toggleMobileSheet
   };

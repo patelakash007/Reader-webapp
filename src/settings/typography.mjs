@@ -53,7 +53,7 @@ export function createTypography(context, { onResetToolbarTimer }) {
     els.readerContent.style.paddingRight = `${padding}px`;
   }
 
-  function resetTypography() {
+  function resetTypography(options = {}) {
     applyEditorialFont();
     setSize(DEFAULT_TYPOGRAPHY.size);
     setLineHeight(DEFAULT_TYPOGRAPHY.lineHeight);
@@ -63,7 +63,7 @@ export function createTypography(context, { onResetToolbarTimer }) {
     if (els.readerContent && els.readerContent.style) {
       els.readerContent.style.maxWidth = `${DEFAULT_TYPOGRAPHY.maxWidth}px`;
     }
-    onResetToolbarTimer();
+    if (options.resetTimer !== false) onResetToolbarTimer();
   }
 
   return {

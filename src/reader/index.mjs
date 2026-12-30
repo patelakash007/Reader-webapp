@@ -18,6 +18,7 @@ export function createReader(context, { ui, tts, getSettings }) {
     collapseMobileSheet,
     expandMobileSheet,
     isMobileSheetLayout,
+    reconcileLayoutOnResize,
     resetToolbarTimer,
     toggleMobileSheet
   } = createReaderNavigation(context, { ui, getSettings });
@@ -25,6 +26,7 @@ export function createReader(context, { ui, tts, getSettings }) {
   function updateMarginOnResize() {
     const settings = getSettings();
     if (settings && els.marginInput) settings.updateMarginStyle(parseFloat(els.marginInput.value));
+    reconcileLayoutOnResize();
   }
 
   function enterReader() {
@@ -53,20 +55,33 @@ export function createReader(context, { ui, tts, getSettings }) {
 
   function goBack() {
     cancelPendingRender(context, { clearContent: true });
+    if (typeof window !== 'undefined' && window.clearTimeout) {
+      window.clearTimeout(state.toolbarTimer);
+      state.toolbarTimer = null;
+    }
     if (tts && typeof tts.stopTTS === 'function') tts.stopTTS();
     if (tts && typeof tts.invalidateTokenization === 'function') tts.invalidateTokenization();
-    collapseMobileSheet();
+    collapseMobileSheet({ restoreFocus: false });
     ui.hideLoader();
     if (els.readerView) els.readerView.classList.remove('active');
     if (els.inputView) els.inputView.classList.remove('hidden');
     if (els.backBtn) els.backBtn.classList.remove('show');
-    if (els.toolbar) els.toolbar.classList.add('hidden-bar');
+    if (els.toolbar) {
+      els.toolbar.classList.add('hidden-bar');
+      ui.setContainerFocusable(els.toolbar, false);
+    }
     if (els.mobileFab) els.mobileFab.classList.remove('reader-active');
     if (els.pasteArea && state.currentText && els.pasteArea.value !== state.currentText) {
       els.pasteArea.value = state.currentText;
     }
     toggleClearBtn();
     if (els.progressBar) els.progressBar.style.width = '0%';
+    const focusTarget = els.pasteArea && typeof els.pasteArea.focus === 'function'
+      ? els.pasteArea
+      : (els.readBtn && typeof els.readBtn.focus === 'function' ? els.readBtn : null);
+    if (focusTarget) {
+      try { focusTarget.focus(); } catch (_err) {}
+    }
   }
 
   function loadTextFlow(text) {
@@ -142,7 +157,7 @@ export function createReader(context, { ui, tts, getSettings }) {
     }
 
     const target = getElementTarget(event.target);
-    if (!target || target.closest('a, button')) return;
+    if (!target || target.closest('a, button, input')) return;
 
     let currentTarget = target;
     if (!session.wordMeta.length) {
@@ -184,12 +199,24 @@ export function createReader(context, { ui, tts, getSettings }) {
       els.toolbar.addEventListener('click', resetToolbarTimer);
       els.toolbar.addEventListener('touchstart', resetToolbarTimer, { passive: true });
       els.toolbar.addEventListener('touchmove', resetToolbarTimer, { passive: true });
-      els.toolbar.addEventListener('mouseenter', () => window.clearTimeout(state.toolbarTimer));
+      els.toolbar.addEventListener('mouseenter', () => {
+        if (!isMobileSheetLayout()) els.toolbar.classList.remove('hidden-bar');
+        if (typeof window !== 'undefined' && window.clearTimeout) window.clearTimeout(state.toolbarTimer);
+      });
       els.toolbar.addEventListener('mouseleave', resetToolbarTimer);
-      els.toolbar.addEventListener('focusin', () => window.clearTimeout(state.toolbarTimer));
+      els.toolbar.addEventListener('focusin', () => {
+        if (!isMobileSheetLayout()) els.toolbar.classList.remove('hidden-bar');
+        if (typeof window !== 'undefined' && window.clearTimeout) window.clearTimeout(state.toolbarTimer);
+      });
       els.toolbar.addEventListener('focusout', resetToolbarTimer);
     }
     if (typeof document !== 'undefined') {
+      document.addEventListener('mousemove', event => {
+        if (!els.readerView || !els.readerView.classList.contains('active') || isMobileSheetLayout()) return;
+        if (typeof event.clientY === 'number' && event.clientY <= 80 && els.toolbar && els.toolbar.classList.contains('hidden-bar')) {
+          resetToolbarTimer();
+        }
+      }, { passive: true });
       document.addEventListener('click', event => {
         if (isOutsideReaderControls(event.target)) resetToolbarTimer();
       });

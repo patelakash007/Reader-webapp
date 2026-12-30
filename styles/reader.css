@@ -72,6 +72,13 @@
 .reader-content strong, .reader-content b { font-weight: 700; }
 .reader-content ul, .reader-content ol { margin: 0 0 1.25em 0; padding-left: 1.8em; }
 .reader-content li { margin-bottom: 0.45em; }
+.reader-content li.task-list-item { list-style: none; margin-left: -1.3em; }
+.reader-content .task-list-checkbox {
+  margin: 0 0.45em 0 0;
+  accent-color: var(--accent);
+  vertical-align: middle;
+  cursor: default;
+}
 
 /* Markdown Blocks */
 .reader-content blockquote {

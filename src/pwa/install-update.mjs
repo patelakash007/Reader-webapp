@@ -2,6 +2,7 @@ export function createInstallUpdate(context, { ui }) {
   const { els } = context;
   let deferredInstallPrompt = null;
   let waitingWorker = null;
+  let reloadingForUpdate = false;
 
   function showUpdateBanner(worker = null) {
     if (worker) waitingWorker = worker;
@@ -12,18 +13,59 @@ export function createInstallUpdate(context, { ui }) {
     if (els.updateBanner) els.updateBanner.hidden = true;
   }
 
-  function applyPendingUpdate() {
-    hideUpdateBanner();
-    if (waitingWorker && typeof waitingWorker.postMessage === 'function') {
-      try {
-        waitingWorker.postMessage({ type: 'SKIP_WAITING' });
-      } catch (_err) {
-        // Reload directly if messaging fails.
-      }
-    }
+  function reloadPageOnce() {
+    if (reloadingForUpdate) return;
+    reloadingForUpdate = true;
     if (typeof window !== 'undefined' && window.location && typeof window.location.reload === 'function') {
       window.location.reload();
     }
+  }
+
+  function applyPendingUpdate() {
+    hideUpdateBanner();
+    const worker = waitingWorker;
+    waitingWorker = null;
+
+    if (worker && typeof worker.postMessage === 'function') {
+      const hasSwEvents = typeof navigator !== 'undefined'
+        && navigator.serviceWorker
+        && typeof navigator.serviceWorker.addEventListener === 'function';
+
+      if (hasSwEvents) {
+        let fallbackTimer = null;
+        const onControllerChange = () => {
+          if (fallbackTimer) clearTimeout(fallbackTimer);
+          reloadPageOnce();
+        };
+        navigator.serviceWorker.addEventListener('controllerchange', onControllerChange, { once: true });
+        if (typeof setTimeout === 'function') {
+          fallbackTimer = setTimeout(() => {
+            if (typeof navigator.serviceWorker.removeEventListener === 'function') {
+              navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+            }
+            reloadPageOnce();
+          }, 1500);
+        }
+        try {
+          worker.postMessage({ type: 'SKIP_WAITING' });
+          return;
+        } catch (_err) {
+          if (fallbackTimer) clearTimeout(fallbackTimer);
+          if (typeof navigator.serviceWorker.removeEventListener === 'function') {
+            navigator.serviceWorker.removeEventListener('controllerchange', onControllerChange);
+          }
+          // Fall through to direct reload if messaging fails.
+        }
+      } else {
+        try {
+          worker.postMessage({ type: 'SKIP_WAITING' });
+        } catch (_err) {
+          // Reload directly if messaging fails.
+        }
+      }
+    }
+
+    reloadPageOnce();
   }
 
   function registerServiceWorker() {
@@ -40,7 +82,7 @@ export function createInstallUpdate(context, { ui }) {
 
     if (typeof navigator.serviceWorker.addEventListener === 'function') {
       navigator.serviceWorker.addEventListener('controllerchange', () => {
-        if (hadController) notifyUpdateOnce(null);
+        if (hadController && !reloadingForUpdate) notifyUpdateOnce(null);
       });
     }
 

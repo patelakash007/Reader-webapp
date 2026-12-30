@@ -1,6 +1,8 @@
 import { formatError } from '../core/utils.mjs';
 import { createMarkdownRenderer } from '../parser/markdown.mjs';
 
+export const EAGER_TOKENIZE_MAX_CHARS = 30_000;
+
 export function cancelPendingRender(context, options = {}) {
   context.runtime.reader.activeRenderId += 1;
   if (options.clearContent && context.els.readerContent) {
@@ -66,7 +68,7 @@ export function createReaderRenderer(context, { ui, tts, applyTextColor }) {
         }
         if (renderId !== runtime.reader.activeRenderId) return;
         applyTextColor();
-        if (tts && typeof tts.tokenize === 'function') {
+        if (tts && typeof tts.tokenize === 'function' && String(text || '').length <= EAGER_TOKENIZE_MAX_CHARS) {
           try {
             tts.tokenize();
           } catch (_err) {

@@ -72,7 +72,10 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart, onRes
     if (els.audioSpeedBtn) els.audioSpeedBtn.textContent = label;
     syncSpeedChips(value);
     if (announce) ui.announceLive(`Speech speed changed to ${label}.`);
-    if (restart && session.state === STATE_PLAYING) onRestart();
+    if (restart) {
+      if (session.state === STATE_PLAYING) onRestart();
+      else if (session.state === STATE_PAUSED) session.needsRestartOnResume = true;
+    }
     return value;
   }
 
@@ -106,29 +109,19 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart, onRes
       populateVoices();
       if (session.voices.length || elapsed >= VOICE_POLL_TIMEOUT) {
         clearInterval(intervalId);
-        if (session.voices.length && session.synth && 'onvoiceschanged' in session.synth) {
-          session.synth.onvoiceschanged = null;
-        }
       }
     }, VOICE_POLL_MS);
   }
 
   function initializeVoices() {
     if (!session.supported || !session.synth) return;
-    populateVoices();
-    if (session.voices.length) {
-      if ('onvoiceschanged' in session.synth) session.synth.onvoiceschanged = null;
-      return;
-    }
     if ('onvoiceschanged' in session.synth) {
       session.synth.onvoiceschanged = () => {
         populateVoices();
-        if (session.voices.length && 'onvoiceschanged' in session.synth) {
-          session.synth.onvoiceschanged = null;
-        }
       };
     }
-    pollVoices();
+    populateVoices();
+    if (!session.voices.length) pollVoices();
   }
 
   function getSelectedVoice() {
@@ -152,6 +145,7 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart, onRes
     if (els.voiceSelect) {
       els.voiceSelect.addEventListener('change', () => {
         if (session.state === STATE_PLAYING) onRestart();
+        else if (session.state === STATE_PAUSED) session.needsRestartOnResume = true;
       });
     }
     if (els.voiceRateInput) {

@@ -53,6 +53,14 @@ const assert = require('node:assert/strict');
   assert(html.includes('[Image: diagram]'));
   assert(html.includes('<ol><li>ordered item</li></ol>'));
 
+  // GFM task lists render safe disabled checkboxes (tight & loose) and escape raw HTML
+  const taskHtml = parseMarkdownToHtml('- [x] Done task\n- [ ] Open task\n- [x] <script>alert(1)</script>');
+  assert(taskHtml.includes('<li class="task-list-item"><input class="task-list-checkbox" type="checkbox" disabled checked> Done task</li>'));
+  assert(taskHtml.includes('<li class="task-list-item"><input class="task-list-checkbox" type="checkbox" disabled> Open task</li>'));
+  assert(taskHtml.includes('&lt;script&gt;alert(1)&lt;/script&gt;') && !taskHtml.includes('<script>'));
+  const looseTaskHtml = parseMarkdownToHtml('- [x] First loose\n\n- [ ] Second loose');
+  assert(looseTaskHtml.includes('<li class="task-list-item"><p><input class="task-list-checkbox" type="checkbox" disabled checked> First loose</p>'));
+
   // Link sanitization edge cases & smart heading false positives
   assert.equal(normalizeSafeLinkHref('javascript:alert(1)'), null);
   assert.equal(normalizeSafeLinkHref('data:text/html,<script>alert(1)</script>'), null);
@@ -86,6 +94,10 @@ const assert = require('node:assert/strict');
   assert(extracted.includes('First paragraph.'));
   assert(extracted.includes('- Item one'));
 
+  // Fallback entity decoder must decode in a single pass (no double-decoding &amp;lt; -> <)
+  const singlePass = extractReadableFromHtml('<p>&amp;lt;script&amp;gt;alert(1)&amp;lt;/script&amp;gt;</p>');
+  assert.equal(singlePass, '&lt;script&gt;alert(1)&lt;/script&gt;');
+
   // Deeply nested HTML lists via DOMParser must run in linear time, cap extreme depth,
   // use dynamic backtick fences/spans, and escape Markdown link characters
   const originalDOMParser = global.DOMParser;
@@ -116,6 +128,14 @@ const assert = require('node:assert/strict');
       getAttribute: attr => (attr === 'href' ? 'https://en.wikipedia.org/wiki/Foo_(bar)' : null),
       childNodes: [{ nodeType: 3, nodeValue: '[Read] Foo' }]
     };
+    const spacedInline = {
+      nodeType: 1,
+      tagName: 'P',
+      childNodes: [
+        { nodeType: 1, tagName: 'STRONG', childNodes: [{ nodeType: 3, nodeValue: 'Hello ' }] },
+        { nodeType: 3, nodeValue: 'world' }
+      ]
+    };
     // Pathologically deep 100-level nested divs must be bounded cleanly without stack overflow
     let deepDiv = { nodeType: 1, tagName: 'DIV', childNodes: [{ nodeType: 3, nodeValue: 'too-deep' }] };
     for (let i = 0; i < 100; i += 1) {
@@ -128,7 +148,7 @@ const assert = require('node:assert/strict');
           body: {
             nodeType: 1,
             tagName: 'BODY',
-            childNodes: [rootUl, fencedPre, backtickCode, wikiLink, deepDiv],
+            childNodes: [rootUl, fencedPre, backtickCode, wikiLink, spacedInline, deepDiv],
             children: [rootUl],
             querySelectorAll: () => [],
             querySelector: () => null
@@ -142,6 +162,7 @@ const assert = require('node:assert/strict');
     assert(nestedMd.includes('````\nbefore\n```\ninside\n```\n````'), '<pre> with triple backticks must use a 4-backtick fence');
     assert(nestedMd.includes('`` `x` ``'), '<code> with backticks must use longer delimiter and padding');
     assert(nestedMd.includes('[\\[Read\\] Foo](https://en.wikipedia.org/wiki/Foo_%28bar%29)'), '<a> must escape brackets and parentheses');
+    assert(nestedMd.includes('**Hello** world'), 'Inline emphasis must preserve boundary whitespace outside markers');
     assert(!nestedMd.includes('too-deep'), 'Extreme DOM nesting beyond MAX_DOM_DEPTH must stop cleanly');
   } finally {
     global.DOMParser = originalDOMParser;

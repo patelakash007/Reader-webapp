@@ -87,7 +87,17 @@ function createMarkedInstance() {
         return `<${tag}${startAttr}>${body}</${tag}>\n`;
       },
       listitem(item) {
-        return `<li>${this.parser.parse(item.tokens, !!item.loose)}</li>`;
+        let body = this.parser.parse(item.tokens, !!item.loose);
+        if (item.task) {
+          const checkbox = `<input class="task-list-checkbox" type="checkbox" disabled${item.checked ? ' checked' : ''}> `;
+          if (body.startsWith('<p>')) {
+            body = `<p>${checkbox}${body.slice(3)}`;
+          } else {
+            body = `${checkbox}${body}`;
+          }
+          return `<li class="task-list-item">${body}</li>`;
+        }
+        return `<li>${body}</li>`;
       }
     }
   });

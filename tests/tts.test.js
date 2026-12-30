@@ -63,6 +63,11 @@ class MockNode {
   get parentElement() {
     return this.nodeType === 1 ? this : this.parentNode && this.parentNode.nodeType === 1 ? this.parentNode : null;
   }
+  get previousSibling() {
+    if (!this.parentNode) return null;
+    const idx = this.parentNode.childNodes.indexOf(this);
+    return idx > 0 ? this.parentNode.childNodes[idx - 1] : null;
+  }
   appendChild(child) { child.parentNode = this; this.childNodes.push(child); return child; }
   replaceChild(newChild, oldChild) {
     const index = this.childNodes.indexOf(oldChild);
@@ -165,11 +170,30 @@ class MockDocument {
   const strong = doc.createElement('strong');
   strong.appendChild(doc.createTextNode('bold text'));
   p.appendChild(strong);
+  p.appendChild(doc.createTextNode(', '));
+  const em = doc.createElement('em');
+  em.appendChild(doc.createTextNode('un'));
+  p.appendChild(em);
+  p.appendChild(doc.createTextNode('believable'));
+  p.appendChild(doc.createElement('br'));
+  p.appendChild(doc.createTextNode('NextLine'));
   article.appendChild(p);
+  const table = doc.createElement('table');
+  const tr = doc.createElement('tr');
+  const td1 = doc.createElement('td');
+  td1.appendChild(doc.createTextNode('CellA'));
+  const td2 = doc.createElement('td');
+  td2.appendChild(doc.createTextNode('CellB'));
+  tr.appendChild(td1);
+  tr.appendChild(td2);
+  table.appendChild(tr);
+  article.appendChild(table);
 
   const tokenized = tts.tokenizeReaderDOM(article, doc);
   assert.equal(tokenized.spans.length, tokenized.meta.length);
   assert(!tokenized.text.includes('ignoredCode'), 'Script nodes must be rejected from spoken text');
+  assert(tokenized.text.includes('bold text, unbelievable\nNextLine'), 'Inline punctuation/splits must not gain spurious spaces, and <br> must separate lines');
+  assert(tokenized.text.includes('CellA\n\nCellB'), 'Table cells must be cleanly separated');
   tokenized.meta.forEach(word => {
     assert.equal(tokenized.text.slice(word.start, word.end), word.text);
     assert.equal(word.element.getAttribute('data-word-idx'), String(word.index));
@@ -303,28 +327,65 @@ class MockDocument {
   assert.equal(voiceCtx.els.voiceRateInput.value, 0.8);
   assert.equal(speedChips[0].classList.contains('active'), true);
 
-  // Fallback estimate timer
+  // Fallback estimate timer, invalid charIndex guard, non-boundary resume, & paused speed/voice change
   const estSynth = new FakeSynth();
   let estUtt = null;
-  estSynth.speak = u => { estUtt = u; };
+  estSynth.speak = u => { estUtt = u; estSynth.history.push({ action: 'speak', text: u.text, rate: u.rate }); };
   const estCtx = createAppContext({ voiceRateInput: { value: '1.0' }, readerContent: { querySelectorAll: () => [], contains: () => true } });
   estCtx.runtime.tts.supported = true;
   estCtx.runtime.tts.synth = estSynth;
+  estCtx.runtime.tts.isMobile = false;
   estCtx.runtime.tts.wordMeta = [
     { index: 0, text: 'First', start: 0, end: 5 },
-    { index: 1, text: 'Second', start: 6, end: 12 }
+    { index: 1, text: 'Second', start: 6, end: 12 },
+    { index: 2, text: 'Third', start: 13, end: 18 }
   ];
   estCtx.runtime.tts.wordSpans = [
     { classList: classList(), scrollIntoView() {} },
+    { classList: classList(), scrollIntoView() {} },
     { classList: classList(), scrollIntoView() {} }
   ];
-  estCtx.runtime.tts.fullSpokenText = 'First Second';
+  estCtx.runtime.tts.fullSpokenText = 'First Second Third';
   const estCtrl = tts.createTTS(estCtx, { ui: { showStatus() {}, announceLive() {} } });
   estCtrl.startSpeech(0);
   estUtt.onstart();
+  // Invalid/missing charIndex must not disable estimateTimer
+  estUtt.onboundary({ name: 'word', charIndex: undefined });
+  assert.equal(estCtx.runtime.tts.chunkHasBoundary, false);
+  assert(estCtx.runtime.tts.estimateTimer, 'Invalid charIndex must keep estimateTimer running');
   await new Promise(resolve => setTimeout(resolve, 120));
   assert(estCtx.runtime.tts.currentWordIndex >= 0);
+
+  // Short desktop pause + resume without boundary must restart estimateTimer
+  estCtrl.pauseSpeech();
+  assert.equal(estCtx.runtime.tts.estimateTimer, null);
+  estCtrl.resumeSpeech();
+  assert(estCtx.runtime.tts.estimateTimer, 'Resuming non-boundary desktop speech must restart estimateTimer');
+
+  // Changing speed while paused must restart utterance on resume with new speed
+  estCtrl.pauseSpeech();
+  estCtrl.setVoiceSpeed(1.5, { restart: true });
+  assert.equal(estCtx.runtime.tts.needsRestartOnResume, true);
+  estCtrl.resumeSpeech();
+  assert.equal(estSynth.history.at(-1).action, 'speak', 'Resuming after speed change while paused must restart utterance');
+  assert.equal(estSynth.history.at(-1).rate, 1.5);
   estCtrl.stopTTS();
+
+  // initializeVoices keeps onvoiceschanged active so late-loading voices populate
+  let voicePool = [{ name: 'Local', lang: 'en-US', voiceURI: 'local', default: true }];
+  const lateVoiceSynth = new FakeSynth();
+  lateVoiceSynth.getVoices = () => voicePool;
+  const lateVoiceSelect = { value: '', innerHTML: '', options: [], appendChild(opt) { this.options.push(opt); } };
+  const lateCtx = createAppContext({ voiceSelect: lateVoiceSelect });
+  lateCtx.runtime.tts.supported = true;
+  lateCtx.runtime.tts.synth = lateVoiceSynth;
+  const lateCtrl = tts.createTTS(lateCtx, { ui: { showStatus() {}, announceLive() {} } });
+  lateCtrl.initializeVoices();
+  assert.equal(lateCtx.runtime.tts.voices.length, 1);
+  assert.equal(typeof lateVoiceSynth.onvoiceschanged, 'function', 'onvoiceschanged must remain registered for late-loading voices');
+  voicePool = [...voicePool, { name: 'Remote HD', lang: 'en-US', voiceURI: 'remote', default: false }];
+  lateVoiceSynth.onvoiceschanged();
+  assert.equal(lateCtx.runtime.tts.voices.length, 2, 'Late-loading voices must populate when voiceschanged fires');
 
   console.log('✓ TTS engine state machine, external interrupt pause, and speed chip sync passed.');
 })().catch(error => {

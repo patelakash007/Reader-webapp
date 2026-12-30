@@ -22,10 +22,10 @@ export const DEFAULT_TYPOGRAPHY = {
 export const lightPresets = [
   { name: 'Linen', theme: 'linen', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#faf6ef', ink: '#261e18', accent: '#a23b26' }, desc: 'Warm linen book' },
   { name: 'Atelier', theme: 'atelier', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#fcfcfc', ink: '#161618', accent: '#1c1c20' }, desc: 'Crisp studio white' },
-  { name: 'Vellum', theme: 'vellum', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f4ead5', ink: '#3a2a1a', accent: '#924c14' }, desc: 'Rich sepia paperback' },
+  { name: 'Vellum', theme: 'vellum', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f4ead5', ink: '#3a2a1a', accent: '#7f400f' }, desc: 'Rich sepia paperback' },
   { name: 'Broadsheet', theme: 'broadsheet', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f1eee5', ink: '#1d1d1b', accent: '#8f1d1d' }, desc: 'Classic warm newsprint' },
   { name: 'Botanical', theme: 'botanical', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#eef3ec', ink: '#1a2b20', accent: '#266141' }, desc: 'Calm sage study' },
-  { name: 'Saffron', theme: 'saffron', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#fff9e8', ink: '#382208', accent: '#a44a06' }, desc: 'Sunlit golden paper' },
+  { name: 'Saffron', theme: 'saffron', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#fff9e8', ink: '#382208', accent: '#964204' }, desc: 'Sunlit golden paper' },
   { name: 'Porcelain', theme: 'porcelain', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f4f7fb', ink: '#142336', accent: '#1d5fa8' }, desc: 'Cool daylight clarity' },
   { name: 'Wisteria', theme: 'wisteria', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f7f2fc', ink: '#2a1b3d', accent: '#6d38b8' }, desc: 'Soft lilac prose' },
   { name: 'Draft', theme: 'draft', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#f8f9fa', ink: '#1e242b', accent: '#0d60b8' }, desc: 'Clean slate paper' },
@@ -33,7 +33,7 @@ export const lightPresets = [
 ];
 
 export const darkPresets = [
-  { name: 'Ember', theme: 'ember', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#191614', ink: '#f0e7db', accent: '#d96b43' }, desc: 'Warm charcoal & ember' },
+  { name: 'Ember', theme: 'ember', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#191614', ink: '#f0e7db', accent: '#e37a52' }, desc: 'Warm charcoal & ember' },
   { name: 'Obsidian', theme: 'obsidian', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#050506', ink: '#e6e6eb', accent: '#f07167' }, desc: 'Pure OLED midnight' },
   { name: 'Espresso', theme: 'espresso', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#1d1713', ink: '#efe3d2', accent: '#e0a458' }, desc: 'Dark roast bookroom' },
   { name: 'Abyss', theme: 'abyss', color: 'default', ...DEFAULT_TYPOGRAPHY, swatch: { bg: '#0c1624', ink: '#e2ecf7', accent: '#56b4f5' }, desc: 'Deep ocean navy' },

@@ -137,15 +137,18 @@ export function createTTSEngine(context, { ui, bar }) {
     }
   }
 
-  function startEstimateTimer(chunk, generation) {
+  function startEstimateTimer(chunk, generation, { fromCurrentWord = false } = {}) {
     stopEstimateTimer();
     if (!session.wordMeta.length) return;
     const rate = clampNumber(els.voiceRateInput ? els.voiceRateInput.value : '1.0', 1.0, 0.5, 2.5);
     const startingChunkIndex = session.chunkIndex;
     const firstWord = findFirstWordEndingAfter(chunk.start);
-    const firstWordIndex = firstWord === -1 ? session.wordMeta.length - 1 : firstWord;
+    const chunkFirstWordIndex = firstWord === -1 ? session.wordMeta.length - 1 : firstWord;
     const lastWordIdx = findWordIndexByChar(chunk.end - 1);
-    const lastWord = lastWordIdx >= firstWordIndex ? lastWordIdx : firstWordIndex;
+    const lastWord = lastWordIdx >= chunkFirstWordIndex ? lastWordIdx : chunkFirstWordIndex;
+    const firstWordIndex = (fromCurrentWord && session.currentWordIndex >= chunkFirstWordIndex && session.currentWordIndex <= lastWord)
+      ? session.currentWordIndex
+      : chunkFirstWordIndex;
     let elapsed = 0;
     if (firstWordIndex >= 0 && firstWordIndex < session.wordMeta.length) {
       highlightAtIndex(session.wordMeta[firstWordIndex].start);
@@ -205,6 +208,7 @@ export function createTTSEngine(context, { ui, bar }) {
 
     utterance.onboundary = event => {
       if (generation !== session.speechGeneration || (event.name && event.name !== 'word')) return;
+      if (typeof event.charIndex !== 'number' || !Number.isFinite(event.charIndex) || event.charIndex < 0) return;
       session.chunkHasBoundary = true;
       stopEstimateTimer();
       highlightAtIndex(chunk.start + event.charIndex);
@@ -255,11 +259,16 @@ export function createTTSEngine(context, { ui, bar }) {
     if (!session.supported || !session.synth || !session.fullSpokenText || !session.wordMeta.length) return;
     const meta = session.wordMeta[index];
     const startChar = meta ? meta.start : 0;
+    if (session.pageHideTimer) {
+      clearTimeout(session.pageHideTimer);
+      session.pageHideTimer = null;
+    }
     session.chunks = chunkText(session.fullSpokenText.slice(startChar), startChar);
     session.chunkIndex = 0;
     session.finishing = false;
     session.visibilityInterrupted = false;
     session.speechCanceledWhileHidden = false;
+    session.needsRestartOnResume = false;
     session.speechGeneration += 1;
     try { session.synth.cancel(); } catch (_err) {}
     setState(STATE_PLAYING);
@@ -304,13 +313,21 @@ export function createTTSEngine(context, { ui, bar }) {
 
   function resumeSpeech() {
     if (session.state !== STATE_PAUSED) return;
+    if (session.pageHideTimer) {
+      clearTimeout(session.pageHideTimer);
+      session.pageHideTimer = null;
+    }
     const isLongPause = Boolean(session.pausedAt && (Date.now() - session.pausedAt > 10000));
-    if (session.isMobile || session.speechCanceledWhileHidden || session.visibilityInterrupted || isLongPause) {
+    if (session.isMobile || session.speechCanceledWhileHidden || session.visibilityInterrupted || session.needsRestartOnResume || isLongPause) {
       restartFromWord(session.currentWordIndex >= 0 ? session.currentWordIndex : 0);
     } else {
       try { session.synth.resume(); } catch (_err) {}
       setState(STATE_PLAYING);
       startKeepAliveTimer();
+      const activeChunk = session.chunks[session.chunkIndex];
+      if (activeChunk && !session.chunkHasBoundary) {
+        startEstimateTimer(activeChunk, session.speechGeneration, { fromCurrentWord: true });
+      }
     }
     ui.announceLive('Text-to-speech resumed.');
   }
@@ -322,6 +339,11 @@ export function createTTSEngine(context, { ui, bar }) {
     session.speechGeneration += 1;
     session.visibilityInterrupted = false;
     session.speechCanceledWhileHidden = false;
+    session.needsRestartOnResume = false;
+    if (session.pageHideTimer) {
+      clearTimeout(session.pageHideTimer);
+      session.pageHideTimer = null;
+    }
     stopEstimateTimer();
     stopKeepAliveTimer();
     if (session.supported && session.synth) {
@@ -364,8 +386,11 @@ export function createTTSEngine(context, { ui, bar }) {
       if (session.pageHideTimer) clearTimeout(session.pageHideTimer);
       pauseForHiddenPage();
       session.pageHideTimer = setTimeout(() => {
-        if (session.visibilityInterrupted && session.state === STATE_PAUSED) session.speechCanceledWhileHidden = true;
-        try { session.synth.cancel(); } catch (_err) {}
+        session.pageHideTimer = null;
+        if (session.visibilityInterrupted && session.state === STATE_PAUSED) {
+          session.speechCanceledWhileHidden = true;
+          try { session.synth.cancel(); } catch (_err) {}
+        }
       }, PAGEHIDE_CANCEL_TIMEOUT);
     });
     window.addEventListener('pageshow', () => {

@@ -51,6 +51,12 @@ const INDEX_URL = new URL('./index.html', self.registration.scope).href;
 const ROOT_URL_WITHOUT_TRAILING_SLASH = ROOT_URL.endsWith('/') ? ROOT_URL.slice(0, -1) : ROOT_URL;
 const APP_SHELL_URLS = new Set(APP_SHELL.map(path => new URL(path, self.registration.scope).href));
 const CANONICAL_NAVIGATION_URLS = new Set([ROOT_URL, INDEX_URL]);
+const SHARE_QUERY_KEYS = ['share_title', 'share_text', 'share_url'];
+
+function hasShareQueryParams(request) {
+  const url = new URL(request.url);
+  return SHARE_QUERY_KEYS.some(key => url.searchParams.has(key));
+}
 
 function getRequestUrl(request) {
   const url = new URL(request.url);
@@ -113,6 +119,23 @@ async function navigationResponse(request) {
   const canonicalNavigation = isCanonicalNavigation(request);
   const cache = await caches.open(CACHE_NAME);
 
+  if (canonicalNavigation && hasShareQueryParams(request)) {
+    const cachedShell = await cache.match(INDEX_URL) || await cache.match(ROOT_URL);
+    if (cachedShell) return cachedShell;
+
+    try {
+      const sanitizedRequest = new Request(getRequestUrl(request), { cache: 'no-cache' });
+      const response = await fetch(sanitizedRequest);
+      if (response && response.ok) {
+        await cacheCanonicalNavigation(cache, request, response);
+        return response;
+      }
+      return response || Response.error();
+    } catch (_err) {
+      return Response.error();
+    }
+  }
+
   try {
     const response = await fetch(request, { cache: 'no-cache' });
     if (response && response.ok) {
@@ -151,7 +174,6 @@ self.addEventListener('install', event => {
     const cache = await caches.open(CACHE_NAME);
     const requests = APP_SHELL.map(path => new Request(new URL(path, self.registration.scope), { cache: 'reload' }));
     await cache.addAll(requests);
-    await self.skipWaiting();
   })());
 });
 

@@ -106,13 +106,14 @@ export function createSettings(context, { onResetToolbarTimer }) {
       if (state.isDraggingCarousel) state.dragCurrentX = event.clientX;
     });
     window.addEventListener('mouseup', carousel.endCarouselDrag);
+    window.addEventListener('blur', carousel.endCarouselDrag);
     if (els.readerView) carousel.attachGestureArea(els.readerView);
     else if (els.readerContent) carousel.attachGestureArea(els.readerContent);
 
     if (els.lineHeightInput) els.lineHeightInput.addEventListener('input', () => typography.setLineHeight(els.lineHeightInput.value));
     if (els.letterSpacingInput) els.letterSpacingInput.addEventListener('input', () => typography.setLetterSpacing(els.letterSpacingInput.value));
     if (els.marginInput) els.marginInput.addEventListener('input', () => typography.updateMarginStyle(els.marginInput.value));
-    if (els.resetTextBtn) els.resetTextBtn.addEventListener('click', typography.resetTypography);
+    if (els.resetTextBtn) els.resetTextBtn.addEventListener('click', () => typography.resetTypography());
   }
 
   return {

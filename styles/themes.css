@@ -17,17 +17,17 @@
 /* 10 Light Themes */
 .theme-linen { --bg: #faf6ef; --card: #efe8dc; --text: #261e18; --text2: #6d5e52; --accent: #a23b26; --on-accent: #ffffff; --ui-positive: #2d6a3e; --ui-error: #a61c1c; --toolbar-bg: rgba(250, 246, 239, 0.95); --reader-text-color: #261e18; }
 .theme-atelier { --bg: #fcfcfc; --card: #f1f1f2; --text: #161618; --text2: #5c5c64; --accent: #1c1c20; --on-accent: #ffffff; --ui-positive: #1f6f3b; --ui-error: #a61c1c; --toolbar-bg: rgba(252, 252, 252, 0.95); --reader-text-color: #161618; }
-.theme-vellum { --bg: #f4ead5; --card: #e8dac0; --text: #3a2a1a; --text2: #715c45; --accent: #924c14; --on-accent: #ffffff; --ui-positive: #2e6b35; --ui-error: #9c1a1a; --toolbar-bg: rgba(244, 234, 213, 0.95); --reader-text-color: #3a2a1a; }
+.theme-vellum { --bg: #f4ead5; --card: #e8dac0; --text: #3a2a1a; --text2: #715c45; --accent: #7f400f; --on-accent: #ffffff; --ui-positive: #255e2c; --ui-error: #9c1a1a; --toolbar-bg: rgba(244, 234, 213, 0.95); --reader-text-color: #3a2a1a; }
 .theme-broadsheet { --bg: #f1eee5; --card: #e4dfd2; --text: #1d1d1b; --text2: #56544d; --accent: #8f1d1d; --on-accent: #ffffff; --ui-positive: #276632; --ui-error: #9c1a1a; --toolbar-bg: rgba(241, 238, 229, 0.95); --reader-text-color: #1d1d1b; }
 .theme-botanical { --bg: #eef3ec; --card: #e0e9dd; --text: #1a2b20; --text2: #4c6454; --accent: #266141; --on-accent: #ffffff; --ui-positive: #266141; --ui-error: #a61c1c; --toolbar-bg: rgba(238, 243, 236, 0.95); --reader-text-color: #1a2b20; }
-.theme-saffron { --bg: #fff9e8; --card: #f7ebcb; --text: #382208; --text2: #7c5624; --accent: #a44a06; --on-accent: #ffffff; --ui-positive: #2d6a36; --ui-error: #a61c1c; --toolbar-bg: rgba(255, 249, 232, 0.95); --reader-text-color: #382208; }
+.theme-saffron { --bg: #fff9e8; --card: #f7ebcb; --text: #382208; --text2: #7c5624; --accent: #964204; --on-accent: #ffffff; --ui-positive: #2d6a36; --ui-error: #a61c1c; --toolbar-bg: rgba(255, 249, 232, 0.95); --reader-text-color: #382208; }
 .theme-porcelain { --bg: #f4f7fb; --card: #e7eef6; --text: #142336; --text2: #4e637c; --accent: #1d5fa8; --on-accent: #ffffff; --ui-positive: #226a3c; --ui-error: #a61c1c; --toolbar-bg: rgba(244, 247, 251, 0.95); --reader-text-color: #142336; }
 .theme-wisteria { --bg: #f7f2fc; --card: #ece2f8; --text: #2a1b3d; --text2: #634d80; --accent: #6d38b8; --on-accent: #ffffff; --ui-positive: #2a6a3e; --ui-error: #a61c1c; --toolbar-bg: rgba(247, 242, 252, 0.95); --reader-text-color: #2a1b3d; }
 .theme-draft { --bg: #f8f9fa; --card: #eceff2; --text: #1e242b; --text2: #586370; --accent: #0d60b8; --on-accent: #ffffff; --ui-positive: #1f6f3b; --ui-error: #a61c1c; --toolbar-bg: rgba(248, 249, 250, 0.95); --reader-text-color: #1e242b; }
 .theme-inkwell { --bg: #ffffff; --card: #f0f0f0; --text: #000000; --text2: #383838; --accent: #000000; --on-accent: #ffffff; --ui-positive: #1d6435; --ui-error: #a61c1c; --toolbar-bg: rgba(255, 255, 255, 0.96); --reader-text-color: #000000; }
 
 /* 10 Dark Themes */
-.theme-ember { --bg: #191614; --card: #26211e; --text: #f0e7db; --text2: #afa294; --accent: #d96b43; --on-accent: #191614; --ui-positive: #6ad38a; --ui-error: #f87171; --toolbar-bg: rgba(34, 29, 26, 0.95); --reader-text-color: #f0e7db; }
+.theme-ember { --bg: #191614; --card: #26211e; --text: #f0e7db; --text2: #afa294; --accent: #e37a52; --on-accent: #191614; --ui-positive: #6ad38a; --ui-error: #f87171; --toolbar-bg: rgba(34, 29, 26, 0.95); --reader-text-color: #f0e7db; }
 .theme-obsidian { --bg: #050506; --card: #141417; --text: #e6e6eb; --text2: #9494a0; --accent: #f07167; --on-accent: #050506; --ui-positive: #5ce08a; --ui-error: #f87171; --toolbar-bg: rgba(18, 18, 22, 0.96); --reader-text-color: #e6e6eb; }
 .theme-espresso { --bg: #1d1713; --card: #2b221c; --text: #efe3d2; --text2: #b39f89; --accent: #e0a458; --on-accent: #1d1713; --ui-positive: #74cf8a; --ui-error: #f87171; --toolbar-bg: rgba(38, 30, 25, 0.95); --reader-text-color: #efe3d2; }
 .theme-abyss { --bg: #0c1624; --card: #162438; --text: #e2ecf7; --text2: #91a8c4; --accent: #56b4f5; --on-accent: #0c1624; --ui-positive: #65d694; --ui-error: #f87171; --toolbar-bg: rgba(18, 31, 49, 0.95); --reader-text-color: #e2ecf7; }

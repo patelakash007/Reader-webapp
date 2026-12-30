@@ -37,7 +37,7 @@ export function init(documentObject = document) {
 
   settings.resetSettingsSections();
   settings.setMode('light', { presetIndex: 0, resetTimer: false });
-  settings.resetTypography();
+  settings.resetTypography({ resetTimer: false });
   reader.toggleClearBtn();
   if (els.toolbar) ui.setContainerFocusable(els.toolbar, false);
 
