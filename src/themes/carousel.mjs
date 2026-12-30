@@ -1,5 +1,5 @@
-import { darkPresets, lightPresets } from './constants.mjs';
-import { clampIndex, escapeHtml, getElementTarget, isMobileDevice } from './utils.mjs';
+import { darkPresets, lightPresets } from './presets.mjs';
+import { clampIndex, escapeHtml, getElementTarget, isMobileDevice } from '../core/utils.mjs';
 
 export function createPresetCarousel(context, { getPresets, applyPreset, setMode }) {
   const { els, state } = context;
@@ -57,7 +57,7 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
       }).join('');
     }
     if (els.presetDots) {
-      els.presetDots.innerHTML = list.map((preset, index) =>
+      els.presetDots.innerHTML = list.map((_preset, index) =>
         `<div class="preset-dot ${index === state.currentPresetIndex ? 'active' : ''}"></div>`
       ).join('');
     }
@@ -200,9 +200,7 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
       const distanceY = Math.abs(curY - state.gestureStartY);
       if (distanceY > distanceX && distanceY > 20) state.isGesture = false;
     }, { passive: true });
-    element.addEventListener('touchcancel', () => {
-      state.isGesture = false;
-    }, { passive: true });
+    element.addEventListener('touchcancel', () => { state.isGesture = false; }, { passive: true });
     element.addEventListener('touchend', event => {
       if (!state.isGesture) return;
       state.isGesture = false;
@@ -218,6 +216,7 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
       if (distanceX < 0) nextPreset();
       else prevPreset();
     }, { passive: true });
+
     if (isMobileDevice()) {
       element.addEventListener('mousedown', event => {
         if (!canStartPresetGesture(event.target)) {
@@ -260,18 +259,13 @@ export function createPresetCarousel(context, { getPresets, applyPreset, setMode
     attachGestureArea,
     buildPresetCarousel,
     canStartCarouselDrag,
-    canStartPresetGesture,
     canUseGlobalPresetShortcut,
     endCarouselDrag,
-    getCarouselWidth,
     hasSelectedText,
-    isBlockedGestureTarget,
     nextPreset,
     prevPreset,
     setTrackPosition,
-    showGestureHint,
     startCarouselDrag,
-    updateCarouselDrag,
     updateDots,
     updatePresetA11y,
     updateThemeSettingsSummary

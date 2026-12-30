@@ -25,9 +25,8 @@ export function cleanupLegacyBrowserStorage() {
     try {
       const store = window[storeName];
       if (store) stores.add(store);
-    } catch (error) {
-      // Storage can be unavailable in restricted browser contexts. Continue with
-      // the other storage area rather than abandoning all cleanup.
+    } catch (_error) {
+      // Storage can be unavailable in restricted browser contexts.
     }
   }
 
@@ -35,8 +34,8 @@ export function cleanupLegacyBrowserStorage() {
     LEGACY_KEYS.forEach(key => {
       try {
         store.removeItem(key);
-      } catch (error) {
-        // Storage can become unavailable or reject writes between access and use.
+      } catch (_error) {
+        // Ignore storage write rejections.
       }
     });
   });

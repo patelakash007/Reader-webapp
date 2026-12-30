@@ -14,7 +14,6 @@ class FakeResponse {
     this.ok = ok;
     this.status = status;
   }
-
   clone() {
     return new FakeResponse(this.body, { ok: this.ok, status: this.status });
   }
@@ -32,19 +31,15 @@ class FakeCache {
   constructor() {
     this.entries = new Map();
   }
-
   key(request) {
     return request.url || String(request);
   }
-
   async match(request) {
     return this.entries.get(this.key(request));
   }
-
   async put(request, response) {
     this.entries.set(this.key(request), response);
   }
-
   async addAll(requests) {
     for (const request of requests) {
       const response = await globalFetch(request);
@@ -72,18 +67,10 @@ const self = {
   registration: { scope: 'https://reader.example.test/' },
   skipWaitingCalls: 0,
   clients: { claimCalls: 0 },
-  addEventListener(type, handler) {
-    eventHandlers.set(type, handler);
-  },
-  skipWaiting() {
-    this.skipWaitingCalls += 1;
-    return Promise.resolve();
-  }
+  addEventListener(type, handler) { eventHandlers.set(type, handler); },
+  skipWaiting() { this.skipWaitingCalls += 1; return Promise.resolve(); }
 };
-self.clients.claim = () => {
-  self.clients.claimCalls += 1;
-  return Promise.resolve();
-};
+self.clients.claim = () => { self.clients.claimCalls += 1; return Promise.resolve(); };
 
 const context = vm.createContext({
   self,
@@ -99,41 +86,29 @@ const context = vm.createContext({
       if (!cachesByName.has(name)) cachesByName.set(name, new FakeCache());
       return cachesByName.get(name);
     },
-    async keys() {
-      return [...cachesByName.keys()];
-    },
-    async delete(name) {
-      return cachesByName.delete(name);
-    }
+    async keys() { return [...cachesByName.keys()]; },
+    async delete(name) { return cachesByName.delete(name); }
   }
 });
 vm.runInContext(SW_SOURCE, context, { filename: SW_PATH });
 
 function makeEvent({ request } = {}) {
   const responses = [];
-  const event = {
+  return {
     request,
     responses,
-    waitUntil(promise) {
-      waitUntilPromises.push(Promise.resolve(promise));
-    },
-    respondWith(promise) {
-      responses.push(Promise.resolve(promise));
-    }
+    waitUntil(promise) { waitUntilPromises.push(Promise.resolve(promise)); },
+    respondWith(promise) { responses.push(Promise.resolve(promise)); }
   };
-  return event;
 }
 
 async function drainWaitUntil() {
   while (waitUntilPromises.length) {
-    const pending = waitUntilPromises.splice(0);
-    await Promise.all(pending);
+    await Promise.all(waitUntilPromises.splice(0));
   }
 }
 
-function queueFetch(...responses) {
-  fetchQueue.push(...responses);
-}
+function queueFetch(...responses) { fetchQueue.push(...responses); }
 
 function resetRuntime() {
   fetchQueue = [];
@@ -144,32 +119,30 @@ function resetRuntime() {
 
 async function testInstallAndActivatePlainCache() {
   resetRuntime();
-  queueFetch(...Array.from({ length: 28 }, () => new FakeResponse('asset')));
+  queueFetch(...Array.from({ length: 80 }, () => new FakeResponse('asset')));
 
-  const installEvent = makeEvent();
-  eventHandlers.get('install')(installEvent);
+  eventHandlers.get('install')(makeEvent());
   await drainWaitUntil();
 
-  assert.equal(self.skipWaitingCalls > 0, true, 'install should call skipWaiting');
-  assert.equal(cachesByName.has('reader-webapp-shell'), true, 'install should create plain reader-webapp-shell cache');
+  assert.equal(self.skipWaitingCalls > 0, true);
+  assert.equal(cachesByName.has('reader-webapp-shell'), true);
 
   cachesByName.set('reader-webapp-old-cache', new FakeCache());
   cachesByName.set('unrelated-cache', new FakeCache());
-  const activateEvent = makeEvent();
-  eventHandlers.get('activate')(activateEvent);
+  eventHandlers.get('activate')(makeEvent());
   await drainWaitUntil();
 
-  assert.equal(cachesByName.has('reader-webapp-old-cache'), false, 'old reader cache should be cleaned up');
-  assert.equal(cachesByName.has('reader-webapp-shell'), true, 'current reader cache should remain');
-  assert.equal(cachesByName.has('unrelated-cache'), true, 'unrelated caches should not be deleted');
-  assert.equal(self.clients.claimCalls > 0, true, 'activate should claim clients');
+  assert.equal(cachesByName.has('reader-webapp-old-cache'), false);
+  assert.equal(cachesByName.has('reader-webapp-shell'), true);
+  assert.equal(cachesByName.has('unrelated-cache'), true);
+  assert.equal(self.clients.claimCalls > 0, true);
 }
 
 async function testNetworkFirstUpdatesCacheWhenOnline() {
   resetRuntime();
   const cache = new FakeCache();
   cachesByName.set('reader-webapp-shell', cache);
-  const request = new FakeRequest('https://reader.example.test/style.css');
+  const request = new FakeRequest('https://reader.example.test/styles/themes.css');
   await cache.put(request, new FakeResponse('old-css'));
   queueFetch(new FakeResponse('fresh-css'));
 
@@ -177,9 +150,9 @@ async function testNetworkFirstUpdatesCacheWhenOnline() {
   eventHandlers.get('fetch')(event);
   const response = await event.responses[0];
 
-  assert.equal(response.body, 'fresh-css', 'online asset request should return fresh network response immediately');
-  assert.equal(fetchCalls[0].options.cache, 'no-cache', 'asset fetch should bypass stale HTTP cache');
-  assert.equal((await cache.match(request)).body, 'fresh-css', 'fresh asset should update offline cache');
+  assert.equal(response.body, 'fresh-css');
+  assert.equal(fetchCalls[0].options.cache, 'no-cache');
+  assert.equal((await cache.match(request)).body, 'fresh-css');
 }
 
 async function testAssetFallsBackToCacheWhenOffline() {
@@ -192,9 +165,7 @@ async function testAssetFallsBackToCacheWhenOffline() {
 
   const event = makeEvent({ request });
   eventHandlers.get('fetch')(event);
-  const response = await event.responses[0];
-
-  assert.equal(response.body, 'cached-marked', 'offline asset request should fall back to cached copy');
+  assert.equal((await event.responses[0]).body, 'cached-marked');
 }
 
 async function testCanonicalNavigationAndShareOfflineFallback() {
@@ -206,12 +177,12 @@ async function testCanonicalNavigationAndShareOfflineFallback() {
 
   const navEvent = makeEvent({ request: new FakeRequest('https://reader.example.test/', { mode: 'navigate' }) });
   eventHandlers.get('fetch')(navEvent);
-  assert.equal((await navEvent.responses[0]).body, 'cached-shell', 'canonical navigation should fall back on HTTP errors');
+  assert.equal((await navEvent.responses[0]).body, 'cached-shell');
 
   queueFetch(new Error('offline'));
   const shareEvent = makeEvent({ request: new FakeRequest('https://reader.example.test/?share_title=Hello&share_text=World', { mode: 'navigate' }) });
   eventHandlers.get('fetch')(shareEvent);
-  assert.equal((await shareEvent.responses[0]).body, 'cached-shell', 'share_target navigation should resolve to cached shell offline');
+  assert.equal((await shareEvent.responses[0]).body, 'cached-shell');
 }
 
 async function testNonCanonicalNavigationPreservesErrors() {
@@ -224,27 +195,26 @@ async function testNonCanonicalNavigationPreservesErrors() {
   queueFetch(notFound);
   const httpEvent = makeEvent({ request: new FakeRequest('https://reader.example.test/missing', { mode: 'navigate' }) });
   eventHandlers.get('fetch')(httpEvent);
-  assert.equal(await httpEvent.responses[0], notFound, 'non-canonical 404 should not be replaced by cached shell');
+  assert.equal(await httpEvent.responses[0], notFound);
 
   queueFetch(new Error('offline'));
   const offlineEvent = makeEvent({ request: new FakeRequest('https://reader.example.test/missing', { mode: 'navigate' }) });
   eventHandlers.get('fetch')(offlineEvent);
-  assert.equal((await offlineEvent.responses[0]).status, 0, 'non-canonical offline navigation should return network error');
+  assert.equal((await offlineEvent.responses[0]).status, 0);
 }
 
-async function testSkipWaitingMessageAndPwaHelpers() {
+async function testSkipWaitingAndShareFileHelpers() {
   resetRuntime();
   const beforeSkip = self.skipWaitingCalls;
   eventHandlers.get('message')({ data: { type: 'SKIP_WAITING' } });
-  assert.equal(self.skipWaitingCalls, beforeSkip + 1, 'SKIP_WAITING message should trigger skipWaiting');
+  assert.equal(self.skipWaitingCalls, beforeSkip + 1);
 
   const {
-    extractReadableFromHtml,
     extractSharedTextFromSearch,
     isSupportedReaderFile,
     MAX_RAW_FILE_BYTES,
     readLocalReaderFile
-  } = await import('../src/pwa.mjs');
+  } = await import('../src/pwa/share-and-files.mjs');
 
   assert.equal(extractSharedTextFromSearch(''), null);
   assert.equal(
@@ -262,29 +232,16 @@ async function testSkipWaitingMessageAndPwaHelpers() {
   assert.equal(isSupportedReaderFile({ name: 'noext', type: 'text/plain; charset=utf-8' }), true);
   assert.equal(isSupportedReaderFile({ name: 'archive.zip', type: 'application/zip' }), false);
 
-  const extractedHtml = extractReadableFromHtml(
-    '<html><head><title>My Essay</title><style>body{color:red}</style></head>'
-    + '<body><nav>Menu</nav><script>alert(1)</script><h1>My Essay</h1><p>First paragraph.</p><ul><li>Item one</li></ul></body></html>'
-  );
-  assert.equal(extractedHtml.includes('alert(1)'), false);
-  assert.equal(extractedHtml.includes('Menu'), false);
-  assert.equal(extractedHtml.includes('First paragraph.'), true);
-  assert.equal(extractedHtml.includes('- Item one'), true);
-
   const mdBytes = new TextEncoder().encode('# Hello\n\nFrom local file.');
   const mdResult = await readLocalReaderFile({
-    name: 'readme.md',
-    type: 'text/markdown',
-    size: mdBytes.byteLength,
+    name: 'readme.md', type: 'text/markdown', size: mdBytes.byteLength,
     async arrayBuffer() { return mdBytes.buffer; }
   });
   assert.equal(mdResult.text, '# Hello\n\nFrom local file.');
 
   const htmlBytes = new TextEncoder().encode('<html><body><p>Clean read</p><script>evil()</script></body></html>');
   const htmlResult = await readLocalReaderFile({
-    name: 'article.htm',
-    type: 'text/html',
-    size: htmlBytes.byteLength,
+    name: 'article.htm', type: 'text/html', size: htmlBytes.byteLength,
     async arrayBuffer() { return htmlBytes.buffer; }
   });
   assert.equal(htmlResult.text.includes('Clean read'), true);
@@ -307,15 +264,14 @@ async function run() {
     ['offline asset fallback from cache', testAssetFallsBackToCacheWhenOffline],
     ['canonical and share_target offline navigation fallback', testCanonicalNavigationAndShareOfflineFallback],
     ['non-canonical navigation preserves errors', testNonCanonicalNavigationPreservesErrors],
-    ['skipWaiting message, share target, and local file helpers', testSkipWaitingMessageAndPwaHelpers]
+    ['skipWaiting message, share target, and local file helpers', testSkipWaitingAndShareFileHelpers]
   ];
 
   for (const [name, test] of tests) {
     await test();
     console.log(`✓ ${name}`);
   }
-
-  console.log(`PWA behavior tests passed: ${tests.length}/${tests.length}`);
+  console.log(`PWA tests passed: ${tests.length}/${tests.length}`);
 }
 
 run().catch(error => {

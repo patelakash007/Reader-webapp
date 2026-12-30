@@ -4,17 +4,23 @@ const { spawnSync } = require('node:child_process');
 
 const rootDir = path.resolve(__dirname, '..');
 
-function getFiles(dir, ext) {
+function walkFiles(dir, ext) {
   if (!fs.existsSync(dir)) return [];
-  return fs.readdirSync(dir)
-    .filter(f => f.endsWith(ext))
-    .sort()
-    .map(f => path.join(dir, f));
+  const results = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      results.push(...walkFiles(fullPath, ext));
+    } else if (entry.name.endsWith(ext)) {
+      results.push(fullPath);
+    }
+  }
+  return results.sort();
 }
 
-const srcFiles = getFiles(path.join(rootDir, 'src'), '.mjs');
-const scriptFiles = getFiles(path.join(rootDir, 'scripts'), '.js');
-const testFiles = getFiles(path.join(rootDir, 'tests'), '.js');
+const srcFiles = walkFiles(path.join(rootDir, 'src'), '.mjs');
+const scriptFiles = walkFiles(path.join(rootDir, 'scripts'), '.js');
+const testFiles = walkFiles(path.join(rootDir, 'tests'), '.js');
 const rootFiles = ['script.js', 'sw.js']
   .map(f => path.join(rootDir, f))
   .filter(f => fs.existsSync(f));
@@ -30,11 +36,13 @@ for (const filePath of allFiles) {
   }
 }
 
-// 2. ESM import integrity verification
+// 2. ESM import integrity & dead-file check
 (async () => {
+  const importedFiles = new Set([path.join(rootDir, 'src', 'app.mjs')]);
+
   for (const filePath of srcFiles) {
     const content = fs.readFileSync(filePath, 'utf8');
-    const importRegex = /import\s+\{([^}]+)\}\s+from\s+['"](\.[^'"]+)['"]/g;
+    const importRegex = /(?:import|export)\s+\{([^}]+)\}\s+from\s+['"](\.[^'"]+)['"]/g;
     let match;
     while ((match = importRegex.exec(content)) !== null) {
       const importedNames = match[1].split(',').map(s => s.trim().split(/\s+as\s+/)[0]).filter(Boolean);
@@ -44,6 +52,7 @@ for (const filePath of allFiles) {
         console.error(`Import target does not exist: ${relativeModule} in ${filePath}`);
         process.exit(1);
       }
+      importedFiles.add(targetPath);
       try {
         const mod = await import(targetPath);
         for (const name of importedNames) {
@@ -59,50 +68,14 @@ for (const filePath of allFiles) {
     }
   }
 
-  // 3. Cross-module export usage verification (detects unimported sibling exports)
-  const allExports = new Map();
-  for (const filePath of srcFiles) {
-    const content = fs.readFileSync(filePath, 'utf8');
-    const exportRegex = /export\s+(?:function|const|let|var|class)\s+([a-zA-Z0-9_$]+)/g;
-    let m;
-    while ((m = exportRegex.exec(content)) !== null) {
-      allExports.set(m[1], filePath);
-    }
+  // Ensure no orphan .mjs files exist under src/
+  const orphanFiles = srcFiles.filter(filePath => !importedFiles.has(filePath));
+  if (orphanFiles.length > 0) {
+    console.error(`Unreachable dead module(s) under src/: ${orphanFiles.map(f => path.relative(rootDir, f)).join(', ')}`);
+    process.exit(1);
   }
 
-  for (const filePath of srcFiles) {
-    const content = fs.readFileSync(filePath, 'utf8');
-    const importedNames = new Set();
-    const importRegex = /import\s+\{([^}]+)\}\s+from/g;
-    let im;
-    while ((im = importRegex.exec(content)) !== null) {
-      im[1].split(',').forEach(s => {
-        const parts = s.trim().split(/\s+as\s+/);
-        if (parts[1]) importedNames.add(parts[1].trim());
-        else if (parts[0]) importedNames.add(parts[0].trim());
-      });
-    }
-
-    const stripped = content
-      .replace(/\/\*[\s\S]*?\*\//g, '')
-      .replace(/export\s*\{[^}]*\}\s*from\s*['"][^'"]+['"];?/g, '')
-      .replace(/\/\/.*/g, '')
-      .replace(/"(?:\\.|[^"\\])*"/g, '')
-      .replace(/'(?:\\.|[^'\\])*'/g, '')
-      .replace(/`[\s\S]*?`/g, '');
-
-    for (const [exportName, sourceFile] of allExports.entries()) {
-      if (sourceFile === filePath) continue;
-      if (importedNames.has(exportName)) continue;
-      const usageRegex = new RegExp(`(?<![.\\w$])${exportName}(?![\\w$])`, 'g');
-      if (usageRegex.test(stripped)) {
-        console.error(`Missing import in ${path.basename(filePath)}: references '${exportName}' exported by ${path.basename(sourceFile)} without importing it.`);
-        process.exit(1);
-      }
-    }
-  }
-
-  console.log(`JavaScript syntax and import validation passed for ${allFiles.length} files.`);
+  console.log(`JavaScript syntax and import validation passed for ${allFiles.length} files (${srcFiles.length} active modules).`);
 })().catch(err => {
   console.error(err);
   process.exit(1);

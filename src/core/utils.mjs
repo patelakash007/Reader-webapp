@@ -52,7 +52,6 @@ export function isMobileDevice() {
   return !hasHover;
 }
 
-
 export function cancelPendingRender(context, options = {}) {
   context.runtime.reader.activeRenderId += 1;
   if (options.clearContent && context.els.readerContent) {

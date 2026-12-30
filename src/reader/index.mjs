@@ -1,8 +1,9 @@
-import { cancelPendingRender, getElementTarget, getScrollTop } from './utils.mjs';
-import { createReaderRenderer } from './reader-renderer.mjs';
-import { createReaderNavigation } from './reader-navigation.mjs';
+import { cancelPendingRender, getElementTarget, getScrollTop } from '../core/utils.mjs';
+import { enforceExtractedTextLimit } from '../parser/text-decode.mjs';
+import { createReaderRenderer } from './renderer.mjs';
+import { createReaderNavigation } from './navigation.mjs';
 
-export function createReader(context, { ui, parser, tts, getSettings }) {
+export function createReader(context, { ui, tts, getSettings }) {
   const { els, state } = context;
   let initialized = false;
   let scrollProgressPending = false;
@@ -12,38 +13,14 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
     if (settings) settings.applyTextColor(state.currentTextColor);
   }
 
-  const renderer = createReaderRenderer(context, { ui, tts, applyTextColor });
-  const { renderTextAsync } = renderer;
-  const navigation = createReaderNavigation(context, {
-    ui,
-    getSettings,
-    resetToolbarTimer: (...args) => resetToolbarTimer(...args)
-  });
+  const { renderTextAsync } = createReaderRenderer(context, { ui, tts, applyTextColor });
   const {
     collapseMobileSheet,
     expandMobileSheet,
     isMobileSheetLayout,
+    resetToolbarTimer,
     toggleMobileSheet
-  } = navigation;
-
-  function resetToolbarTimer() {
-    if (!els.toolbar) return;
-    if (isMobileSheetLayout()) {
-      if (typeof window !== 'undefined' && window.clearTimeout) window.clearTimeout(state.toolbarTimer);
-      ui.setContainerFocusable(els.toolbar, els.toolbar.classList.contains('expanded'));
-      return;
-    }
-    els.toolbar.classList.remove('hidden-bar');
-    ui.setContainerFocusable(els.toolbar, true);
-    if (typeof window !== 'undefined' && window.clearTimeout) {
-      window.clearTimeout(state.toolbarTimer);
-      state.toolbarTimer = window.setTimeout(() => {
-        if (typeof document !== 'undefined' && els.toolbar.contains(document.activeElement)) return;
-        els.toolbar.classList.add('hidden-bar');
-        ui.setContainerFocusable(els.toolbar, false);
-      }, 3500);
-    }
-  }
+  } = createReaderNavigation(context, { ui, getSettings });
 
   function updateMarginOnResize() {
     const settings = getSettings();
@@ -76,13 +53,8 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
 
   function goBack() {
     cancelPendingRender(context, { clearContent: true });
-    if (els.wordCount) els.wordCount.textContent = '';
-    if (tts && typeof tts.stopTTS === 'function') {
-      tts.stopTTS();
-    }
-    if (tts && typeof tts.invalidateTokenization === 'function') {
-      tts.invalidateTokenization();
-    }
+    if (tts && typeof tts.stopTTS === 'function') tts.stopTTS();
+    if (tts && typeof tts.invalidateTokenization === 'function') tts.invalidateTokenization();
     collapseMobileSheet();
     ui.hideLoader();
     if (els.readerView) els.readerView.classList.remove('active');
@@ -104,10 +76,8 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
     const settings = getSettings();
     if (settings) settings.resetSettingsSections();
     if (els.toolbar) ui.setContainerFocusable(els.toolbar, false);
-    if (els.pasteArea && state.currentText) {
-      if (els.pasteArea.value !== state.currentText) {
-        els.pasteArea.value = state.currentText;
-      }
+    if (els.pasteArea && state.currentText && els.pasteArea.value !== state.currentText) {
+      els.pasteArea.value = state.currentText;
     }
     toggleClearBtn();
     if (els.progressBar) els.progressBar.style.width = '0%';
@@ -120,7 +90,7 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
     }
     let safeText;
     try {
-      safeText = parser.enforceExtractedTextLimit(text, 'pasted text');
+      safeText = enforceExtractedTextLimit(text, 'pasted text');
     } catch (err) {
       ui.showStatus(err && err.message ? err.message : 'Unknown error', 'error');
       return;
@@ -144,9 +114,7 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
 
   function clearText() {
     cancelPendingRender(context, { clearContent: true });
-    if (tts && typeof tts.invalidateTokenization === 'function') {
-      tts.invalidateTokenization();
-    }
+    if (tts && typeof tts.invalidateTokenization === 'function') tts.invalidateTokenization();
     ui.hideLoader();
     state.currentText = '';
     if (els.pasteArea) els.pasteArea.value = '';
@@ -154,7 +122,7 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
     ui.showStatus('Text cleared.', 'success');
   }
 
-  function setInputProgress() {
+  function updateReadingProgress() {
     if (!els.readerView || !els.readerView.classList.contains('active') || !els.progressBar || scrollProgressPending) return;
     scrollProgressPending = true;
 
@@ -176,42 +144,50 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
     }
   }
 
+  function handleWordClick(event) {
+    const session = tts && typeof tts.getSession === 'function' ? tts.getSession() : null;
+    if (!session || !session.supported) return;
+
+    if (typeof window !== 'undefined' && window.getSelection) {
+      const selection = window.getSelection();
+      if (selection && (!selection.isCollapsed || (selection.toString && selection.toString().length > 0))) {
+        return;
+      }
+    }
+
+    const target = getElementTarget(event.target);
+    if (!target || target.closest('a, button')) return;
+
+    let currentTarget = target;
+    if (!session.wordMeta.length) {
+      tts.tokenize();
+      if (typeof document !== 'undefined' && typeof document.elementFromPoint === 'function' && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
+        const el = document.elementFromPoint(event.clientX, event.clientY);
+        if (el) currentTarget = el;
+      }
+    }
+
+    const wordElement = currentTarget.closest('.tts-word');
+    if (!wordElement || !wordElement.hasAttribute('data-word-idx')) return;
+    const index = parseInt(wordElement.getAttribute('data-word-idx'), 10);
+    if (!Number.isNaN(index) && index >= 0 && index < session.wordMeta.length) tts.startSpeech(index);
+  }
+
+  function isOutsideReaderControls(target) {
+    return els.readerView && els.readerView.classList.contains('active')
+      && els.toolbar && !els.toolbar.contains(target)
+      && els.backBtn && !els.backBtn.contains(target)
+      && els.mobileFab && !els.mobileFab.contains(target)
+      && els.sheetBackdrop && !els.sheetBackdrop.contains(target);
+  }
+
   function bindEvents() {
     if (initialized) return;
     initialized = true;
     if (els.readBtn) els.readBtn.addEventListener('click', loadFromPaste);
     if (els.clearBtn) els.clearBtn.addEventListener('click', clearText);
     if (els.backBtn) els.backBtn.addEventListener('click', goBack);
-    if (els.readerContent) {
-      els.readerContent.addEventListener('click', event => {
-        const session = tts && typeof tts.getSession === 'function' ? tts.getSession() : null;
-        if (!session || !session.supported) return;
-
-        if (typeof window !== 'undefined' && window.getSelection) {
-          const selection = window.getSelection();
-          if (selection && (!selection.isCollapsed || (selection.toString && selection.toString().length > 0))) {
-            return;
-          }
-        }
-
-        const target = getElementTarget(event.target);
-        if (!target || target.closest('a, button')) return;
-
-        let currentTarget = target;
-        if (!session.wordMeta.length) {
-          tts.tokenize();
-          if (typeof document !== 'undefined' && typeof document.elementFromPoint === 'function' && typeof event.clientX === 'number' && typeof event.clientY === 'number') {
-            const el = document.elementFromPoint(event.clientX, event.clientY);
-            if (el) currentTarget = el;
-          }
-        }
-
-        const wordElement = currentTarget.closest('.tts-word');
-        if (!wordElement || !wordElement.hasAttribute('data-word-idx')) return;
-        const index = parseInt(wordElement.getAttribute('data-word-idx'), 10);
-        if (!Number.isNaN(index) && index >= 0 && index < session.wordMeta.length) tts.startSpeech(index);
-      });
-    }
+    if (els.readerContent) els.readerContent.addEventListener('click', handleWordClick);
     if (els.pasteArea) {
       els.pasteArea.addEventListener('input', () => {
         toggleClearBtn();
@@ -229,10 +205,10 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
     }
     if (typeof document !== 'undefined') {
       document.addEventListener('click', event => {
-        if (els.readerView && els.readerView.classList.contains('active') && els.toolbar && !els.toolbar.contains(event.target) && els.backBtn && !els.backBtn.contains(event.target) && els.mobileFab && !els.mobileFab.contains(event.target) && els.sheetBackdrop && !els.sheetBackdrop.contains(event.target)) resetToolbarTimer();
+        if (isOutsideReaderControls(event.target)) resetToolbarTimer();
       });
       document.addEventListener('touchstart', event => {
-        if (els.readerView && els.readerView.classList.contains('active') && els.toolbar && !els.toolbar.contains(event.target) && els.backBtn && !els.backBtn.contains(event.target) && els.mobileFab && !els.mobileFab.contains(event.target) && els.sheetBackdrop && !els.sheetBackdrop.contains(event.target)) resetToolbarTimer();
+        if (isOutsideReaderControls(event.target)) resetToolbarTimer();
       }, { passive: true });
       document.addEventListener('scroll', () => {
         if (els.readerView && els.readerView.classList.contains('active') && els.toolbar && els.toolbar.contains(document.activeElement)) resetToolbarTimer();
@@ -240,11 +216,8 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
       document.addEventListener('keydown', event => {
         if (!els.readerView || !els.readerView.classList.contains('active')) return;
         if (event.key === 'Escape') {
-          if (els.toolbar && els.toolbar.classList.contains('expanded')) {
-            collapseMobileSheet();
-          } else {
-            goBack();
-          }
+          if (els.toolbar && els.toolbar.classList.contains('expanded')) collapseMobileSheet();
+          else goBack();
         }
         const settings = getSettings();
         if (event.key === 'ArrowRight' && settings && settings.canUseGlobalPresetShortcut(event)) {
@@ -261,7 +234,7 @@ export function createReader(context, { ui, parser, tts, getSettings }) {
     if (els.sheetBackdrop) els.sheetBackdrop.addEventListener('click', collapseMobileSheet);
     if (els.bottomSheetHandle) els.bottomSheetHandle.addEventListener('click', collapseMobileSheet);
     if (typeof window !== 'undefined') {
-      window.addEventListener('scroll', setInputProgress, { passive: true });
+      window.addEventListener('scroll', updateReadingProgress, { passive: true });
       window.addEventListener('resize', updateMarginOnResize);
     }
   }

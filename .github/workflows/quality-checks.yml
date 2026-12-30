@@ -27,12 +27,12 @@ jobs:
 
           required_files=(
             "index.html"
-            "style.css"
+            "styles/main.css"
             "script.js"
             "sw.js"
             "manifest.webmanifest"
             "src/app.mjs"
-            "src/pwa.mjs"
+            "src/pwa/index.mjs"
             "README.md"
             "LICENSE"
             "vendor/marked.esm.mjs"

@@ -4,10 +4,13 @@
   "description": "Local-first browser reader app.",
   "scripts": {
     "test:syntax": "node scripts/check-syntax.js",
-    "test:pwa": "node scripts/validate-pwa.js && node tests/test_pwa.js",
-    "test:unit": "node tests/test_reader.js && node tests/test_tts_controller.js && node tests/test_app.js && node tests/test_storage.js",
-    "test:app": "node tests/test_app.js",
-    "test:storage": "node tests/test_storage.js",
-    "test": "node scripts/check-syntax.js && node scripts/validate-pwa.js && node tests/test_pwa.js && node tests/test_reader.js && node tests/test_tts_controller.js && node tests/test_app.js && node tests/test_storage.js"
+    "test:pwa": "node scripts/validate-pwa.js && node tests/pwa.test.js",
+    "test:privacy": "node tests/privacy.test.js",
+    "test:parser": "node tests/parser.test.js",
+    "test:themes": "node tests/themes.test.js",
+    "test:settings": "node tests/settings.test.js",
+    "test:reader": "node tests/reader.test.js",
+    "test:tts": "node tests/tts.test.js",
+    "test": "node scripts/check-syntax.js && node scripts/validate-pwa.js && node tests/privacy.test.js && node tests/parser.test.js && node tests/themes.test.js && node tests/settings.test.js && node tests/reader.test.js && node tests/pwa.test.js && node tests/tts.test.js"
   }
 }

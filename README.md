@@ -57,12 +57,15 @@ npm test
 
 | Command | What it checks |
 | --- | --- |
-| `npm test` | Full suite: syntax, imports, offline PWA, presets, TTS, privacy, and storage tests |
-| `npm run test:syntax` | JavaScript syntax and ES module import graph |
-| `npm run test:pwa` | Manifest, app shell, network-first offline cache, Share Target, and local file helpers |
-| `npm run test:unit` | Reader, presets, TTS controller, privacy/CSP/XSS guards, and storage isolation |
-| `npm run test:app` | Core app guards (zero storage, zero CDN, Markdown XSS, color-only presets, 3-tab settings) |
-| `npm run test:storage` | Legacy browser-storage cleanup and isolation |
+| `npm test` | Full suite: syntax, imports, offline PWA, privacy, parser, themes, settings, reader, and TTS |
+| `npm run test:syntax` | JavaScript syntax, ES module imports, and dead-file check |
+| `npm run test:pwa` | Manifest, JS/CSS app shell coverage, offline cache, Share Target, and local files |
+| `npm run test:privacy` | Zero storage, zero CDNs, strict CSP, and legacy storage cleanup |
+| `npm run test:parser` | Safe Markdown, XSS escaping, HTML import cleaner, text decoding, and size limits |
+| `npm run test:themes` | 20 Light/Dark presets, Ember locked typography, `0.50`/`0.30` texture, and color-only switching |
+| `npm run test:settings` | Range step alignment, 3-tab drawer switching, and 1-tap Reset |
+| `npm run test:reader` | Entry wiring, state defaults, and `goBack` DOM cleanup |
+| `npm run test:tts` | Text chunking, voice sorting, DOM tokenization, playback state machine, and audio bar |
 
 ---
 
@@ -70,35 +73,32 @@ npm test
 
 ```text
 Reader-webapp/
-├── index.html                  # Landing view, reader view, and 3-tab settings
-├── style.css                   # 20 themes, paper texture overlay, responsive layout
-├── script.js                   # Module entry loader
-├── sw.js                       # Offline app-shell service worker
-├── manifest.webmanifest        # PWA metadata, share_target, and file_handlers
-├── icons/                      # App icons (standard and maskable)
-├── vendor/marked.esm.mjs       # Local Markdown parser
+├── index.html                    # Landing view, reader view, and 3-tab settings
+├── script.js                     # Module entry loader
+├── sw.js                         # Network-first offline service worker
+├── manifest.webmanifest          # PWA metadata, share_target, and file_handlers
+├── icons/                        # App icons (standard and maskable)
+├── vendor/marked.esm.mjs         # Local Markdown parser
+├── styles/
+│   ├── main.css                  # CSS entry point
+│   ├── themes.css                # 20 Light/Dark presets + 0.50/0.30 noise texture
+│   ├── base.css                  # Reset, scrollbar, focus states, status, loader, update banner
+│   ├── landing.css               # Landing screen, buttons, drag-and-drop overlay
+│   ├── reader.css                # Reading view, Markdown typography, progress bar, back button
+│   ├── settings.css              # 3-tab Settings drawer, carousel, sliders, mobile sheet
+│   └── audio.css                 # Floating audio bar and TTS word highlight
 ├── src/
-│   ├── app.mjs                 # App bootstrap
-│   ├── pwa.mjs                 # Share target, Paste & Read, local files, install & update banner
-│   ├── reader.mjs              # Reader lifecycle and interactions
-│   ├── reader-renderer.mjs     # Incremental rendering
-│   ├── reader-navigation.mjs   # Mobile sheet dialog and focus trap
-│   ├── settings.mjs            # 3-tab settings, typography controls, and reset
-│   ├── preset-carousel.mjs     # Touch/mouse/keyboard preset switcher
-│   ├── markdown-parser.mjs     # Safe Markdown rendering and link sanitization
-│   ├── parser.mjs              # Text decoding and size limits
-│   ├── tts.mjs                 # TTS wiring
-│   ├── tts-core.mjs            # Text chunking, voices, and word offset lookup
-│   ├── tts-controller.mjs      # Playback state machine and highlighting
-│   ├── constants.mjs           # Presets, fonts, and limits
-│   ├── context.mjs             # In-memory app state
-│   ├── dom.mjs                 # DOM references
-│   ├── ui.mjs                  # Status messages, loader, and live announcements
-│   ├── storage.mjs             # Legacy storage cleanup
-│   └── utils.mjs               # Shared helpers
-├── scripts/                    # Syntax and PWA validation scripts
-├── tests/                      # Automated Node test suites
-└── .github/workflows/          # GitHub Actions quality checks
+│   ├── app.mjs                   # Thin app bootstrap
+│   ├── core/                     # state, dom, utils, ui, legacy storage cleanup
+│   ├── themes/                   # presets data, theme-applier, swipeable carousel
+│   ├── parser/                   # markdown renderer, html-import cleaner, text-decode
+│   ├── reader/                   # reader index, async renderer, mobile sheet navigation
+│   ├── settings/                 # settings index, 3-tab drawer, locked typography & reset
+│   ├── pwa/                      # pwa index, share-and-files, install-update
+│   └── tts/                      # tts index, core chunking/tokens, speech engine, audio bar
+├── scripts/                      # Syntax, import/dead-file, and PWA cache checks
+├── tests/                        # One focused test file per feature
+└── .github/workflows/            # GitHub Actions quality checks
 ```
 
 ---

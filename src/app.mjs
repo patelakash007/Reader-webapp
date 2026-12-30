@@ -1,12 +1,11 @@
-import { createAppContext } from './context.mjs';
-import { collectElements } from './dom.mjs';
-import { createParser } from './parser.mjs';
-import { createPwaController } from './pwa.mjs';
-import { createReader } from './reader.mjs';
-import { createSettings } from './settings.mjs';
-import { cleanupLegacyBrowserStorage } from './storage.mjs';
-import { createTTS } from './tts.mjs';
-import { createUI } from './ui.mjs';
+import { collectElements } from './core/dom.mjs';
+import { createAppContext } from './core/state.mjs';
+import { cleanupLegacyBrowserStorage } from './core/storage.mjs';
+import { createUI } from './core/ui.mjs';
+import { createPwaController } from './pwa/index.mjs';
+import { createReader } from './reader/index.mjs';
+import { createSettings } from './settings/index.mjs';
+import { createTTS } from './tts/index.mjs';
 
 let initialized = false;
 
@@ -18,17 +17,13 @@ export function init(documentObject = document) {
   const context = createAppContext(els);
   const ui = createUI(context);
   const tts = createTTS(context, { ui });
-  const parser = createParser(context, { ui });
+
   let reader;
   const settings = createSettings(context, {
-    ui,
-    getSettings: () => settings,
-    isMobileSheetLayout: () => reader && reader.isMobileSheetLayout(),
     onResetToolbarTimer: () => reader && reader.resetToolbarTimer()
   });
   reader = createReader(context, {
     getSettings: () => settings,
-    parser,
     tts,
     ui
   });
@@ -56,5 +51,5 @@ export function init(documentObject = document) {
 
   tts.initializeVoices();
   pwa.consumeSharedLaunch();
-  return { context, parser, pwa, reader, settings, tts, ui };
+  return { context, pwa, reader, settings, tts, ui };
 }

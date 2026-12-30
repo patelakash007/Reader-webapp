@@ -1,5 +1,5 @@
-import { escapeHtml } from './utils.mjs';
-import { Marked } from '../vendor/marked.esm.mjs';
+import { escapeHtml } from '../core/utils.mjs';
+import { Marked } from '../../vendor/marked.esm.mjs';
 
 function decodeHtmlAttributeValue(value) {
   if (typeof document === 'undefined') {
@@ -31,7 +31,7 @@ export function normalizeSafeLinkHref(escapedUrl) {
 
   try {
     return escapeHtml(encodeURI(cleanUrl));
-  } catch (err) {
+  } catch (_err) {
     return null;
   }
 }
@@ -118,9 +118,7 @@ export function createMarkdownRenderer(smartHeadings = true) {
         let id = `heading-${lineIndex}`;
         if (usedHeadingIds.has(id)) {
           let counter = 1;
-          while (usedHeadingIds.has(`${id}-${counter}`)) {
-            counter += 1;
-          }
+          while (usedHeadingIds.has(`${id}-${counter}`)) counter += 1;
           id = `${id}-${counter}`;
         }
         usedHeadingIds.add(id);
@@ -161,9 +159,7 @@ export function createMarkdownRenderer(smartHeadings = true) {
 
   function renderTokens(tokensSlice, links) {
     if (!tokensSlice || !tokensSlice.length) return '';
-    if (links && !tokensSlice.links) {
-      tokensSlice.links = links;
-    }
+    if (links && !tokensSlice.links) tokensSlice.links = links;
     return marked.parser(tokensSlice);
   }
 
@@ -172,17 +168,9 @@ export function createMarkdownRenderer(smartHeadings = true) {
     return renderTokens(tokens, tokens.links);
   }
 
-  return {
-    marked,
-    tokenize,
-    renderTokens,
-    render
-  };
+  return { marked, tokenize, renderTokens, render };
 }
 
-export { escapeHtml };
-
 export function parseMarkdownToHtml(text, smartHeadings = true) {
-  const renderer = createMarkdownRenderer(smartHeadings);
-  return renderer.render(text);
+  return createMarkdownRenderer(smartHeadings).render(text);
 }

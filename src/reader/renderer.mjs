@@ -1,4 +1,4 @@
-import { createMarkdownRenderer } from './parser.mjs';
+import { createMarkdownRenderer } from '../parser/markdown.mjs';
 
 export function createReaderRenderer(context, { ui, tts, applyTextColor }) {
   const { els, state, runtime } = context;
@@ -61,8 +61,8 @@ export function createReaderRenderer(context, { ui, tts, applyTextColor }) {
         if (tts && typeof tts.tokenize === 'function') {
           try {
             tts.tokenize();
-          } catch (err) {
-            // Guard against tokenization errors preventing document display
+          } catch (_err) {
+            // Guard against tokenization errors preventing document display.
           }
         } else if (tts && typeof tts.invalidateTokenization === 'function') {
           tts.invalidateTokenization();

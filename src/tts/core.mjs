@@ -1,4 +1,14 @@
-import { CHUNK_TARGET } from './constants.mjs';
+export const STATE_IDLE = 'idle';
+export const STATE_PLAYING = 'playing';
+export const STATE_PAUSED = 'paused';
+export const CHUNK_TARGET = 190;
+export const WORDS_PER_MIN = 180;
+export const BOUNDARY_FALLBACK_MS = 100;
+export const VOICE_POLL_MS = 250;
+export const VOICE_POLL_TIMEOUT = 5000;
+export const KEEP_ALIVE_MS = 10000;
+export const PAGEHIDE_CANCEL_TIMEOUT = 15000;
+export const SPEED_STEPS = [0.8, 1.0, 1.2, 1.5, 1.8, 2.0];
 
 export function chunkText(text, baseOffset = 0, targetLen = CHUNK_TARGET) {
   const out = [];
@@ -12,15 +22,12 @@ export function chunkText(text, baseOffset = 0, targetLen = CHUNK_TARGET) {
     const end = start + targetLen;
     let splitAt = -1;
 
-    // Prefer sentence boundaries [.!?] within comfortable window (>= start + 80)
     for (let i = Math.min(end, len - 1); i >= Math.max(start + 80, start); i -= 1) {
       if (/[.!?]/.test(text[i]) && (i + 1 === len || /\s/.test(text[i + 1]))) {
         splitAt = i + 1;
         break;
       }
     }
-
-    // Next prefer clause boundaries [,;:]
     if (splitAt === -1) {
       for (let i = Math.min(end, len - 1); i >= Math.max(start + 80, start); i -= 1) {
         if (/[,;:]/.test(text[i]) && (i + 1 === len || /\s/.test(text[i + 1]))) {
@@ -29,8 +36,6 @@ export function chunkText(text, baseOffset = 0, targetLen = CHUNK_TARGET) {
         }
       }
     }
-
-    // Fall back to any whitespace
     if (splitAt === -1) {
       for (let i = Math.min(end, len - 1); i > start; i -= 1) {
         if (/\s/.test(text[i])) {
@@ -183,6 +188,6 @@ export function tokenizeReaderDOM(containerElement, documentObject = document) {
     }
     if (textNode.parentNode) textNode.parentNode.replaceChild(fragment, textNode);
   });
-  const fullSpokenText = textParts.join('');
-  return { spans: wordSpans, meta: wordMeta, text: fullSpokenText };
+
+  return { spans: wordSpans, meta: wordMeta, text: textParts.join('') };
 }

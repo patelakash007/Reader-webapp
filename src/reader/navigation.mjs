@@ -1,9 +1,28 @@
-export function createReaderNavigation(context, { ui, getSettings, resetToolbarTimer }) {
-  const { els, runtime } = context;
+export function createReaderNavigation(context, { ui, getSettings }) {
+  const { els, state, runtime } = context;
   let sheetFocusTrapListener = null;
 
   function isMobileSheetLayout() {
     return typeof window !== 'undefined' && window.matchMedia && window.matchMedia('(max-width: 640px)').matches;
+  }
+
+  function resetToolbarTimer() {
+    if (!els.toolbar) return;
+    if (isMobileSheetLayout()) {
+      if (typeof window !== 'undefined' && window.clearTimeout) window.clearTimeout(state.toolbarTimer);
+      ui.setContainerFocusable(els.toolbar, els.toolbar.classList.contains('expanded'));
+      return;
+    }
+    els.toolbar.classList.remove('hidden-bar');
+    ui.setContainerFocusable(els.toolbar, true);
+    if (typeof window !== 'undefined' && window.clearTimeout) {
+      window.clearTimeout(state.toolbarTimer);
+      state.toolbarTimer = window.setTimeout(() => {
+        if (typeof document !== 'undefined' && els.toolbar.contains(document.activeElement)) return;
+        els.toolbar.classList.add('hidden-bar');
+        ui.setContainerFocusable(els.toolbar, false);
+      }, 3500);
+    }
   }
 
   function toggleMobileSheet() {
@@ -37,34 +56,29 @@ export function createReaderNavigation(context, { ui, getSettings, resetToolbarT
     }
 
     if (els.toolbar && typeof els.toolbar.querySelectorAll === 'function') {
-      const focusableElements = Array.from(els.toolbar.querySelectorAll(
-        'button:not([disabled]):not([tabindex="-1"]), [href]:not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])'
-      ));
+      const focusableSelector = 'button:not([disabled]):not([tabindex="-1"]), [href]:not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])';
+      const focusableElements = Array.from(els.toolbar.querySelectorAll(focusableSelector));
       if (focusableElements.length > 0) {
-        try { focusableElements[0].focus(); } catch (err) {}
+        try { focusableElements[0].focus(); } catch (_err) {}
       }
 
       if (!sheetFocusTrapListener) {
         sheetFocusTrapListener = event => {
           if (!els.toolbar || !els.toolbar.classList.contains('expanded')) return;
-          if (event.key === 'Tab') {
-            const focusables = Array.from(els.toolbar.querySelectorAll(
-              'button:not([disabled]):not([tabindex="-1"]), [href]:not([tabindex="-1"]), input:not([disabled]):not([tabindex="-1"]), select:not([disabled]):not([tabindex="-1"]), textarea:not([disabled]):not([tabindex="-1"]), [tabindex]:not([tabindex="-1"])'
-            )).filter(el => el.offsetParent !== null);
-            if (!focusables.length) return;
-            const first = focusables[0];
-            const last = focusables[focusables.length - 1];
-            if (event.shiftKey) {
-              if (document.activeElement === first || !els.toolbar.contains(document.activeElement)) {
-                event.preventDefault();
-                last.focus();
-              }
-            } else {
-              if (document.activeElement === last || !els.toolbar.contains(document.activeElement)) {
-                event.preventDefault();
-                first.focus();
-              }
+          if (event.key !== 'Tab') return;
+          const focusables = Array.from(els.toolbar.querySelectorAll(focusableSelector))
+            .filter(el => el.offsetParent !== null);
+          if (!focusables.length) return;
+          const first = focusables[0];
+          const last = focusables[focusables.length - 1];
+          if (event.shiftKey) {
+            if (document.activeElement === first || !els.toolbar.contains(document.activeElement)) {
+              event.preventDefault();
+              last.focus();
             }
+          } else if (document.activeElement === last || !els.toolbar.contains(document.activeElement)) {
+            event.preventDefault();
+            first.focus();
           }
         };
         if (typeof els.toolbar.addEventListener === 'function') {
@@ -99,10 +113,10 @@ export function createReaderNavigation(context, { ui, getSettings, resetToolbarT
         els.mobileFab.setAttribute('aria-label', 'Open Reading Settings');
         els.mobileFab.setAttribute('aria-expanded', 'false');
       }
-  const targetFocus = (runtime.reader.lastActiveElement && typeof document !== 'undefined' && document.contains(runtime.reader.lastActiveElement))
+      const targetFocus = (runtime.reader.lastActiveElement && typeof document !== 'undefined' && document.contains(runtime.reader.lastActiveElement))
         ? runtime.reader.lastActiveElement
         : els.mobileFab;
-      try { targetFocus.focus(); } catch (err) {}
+      try { targetFocus.focus(); } catch (_err) {}
     }
     const settings = getSettings();
     if (settings) settings.resetSettingsSections();
