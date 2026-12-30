@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'reader-webapp-shell-v20';
+const CACHE_NAME = 'reader-webapp-shell';
 const CACHE_PREFIX = 'reader-webapp-';
 const APP_SHELL = [
   './',
@@ -92,7 +92,7 @@ async function cacheCanonicalNavigation(cache, request, response) {
   await Promise.all(cacheWrites);
 }
 
-async function navigationResponse(request, event) {
+async function navigationResponse(request) {
   const url = new URL(request.url);
   if (url.origin !== self.location.origin || !url.href.startsWith(self.registration.scope)) {
     return fetch(request);
@@ -102,7 +102,7 @@ async function navigationResponse(request, event) {
   const cache = await caches.open(CACHE_NAME);
 
   try {
-    const response = await fetch(request);
+    const response = await fetch(request, { cache: 'no-cache' });
     if (response && response.ok) {
       await cacheCanonicalNavigation(cache, request, response);
       return response;
@@ -111,29 +111,27 @@ async function navigationResponse(request, event) {
     if (!canonicalNavigation) return response || Response.error();
     const cachedShell = await cache.match(INDEX_URL) || await cache.match(ROOT_URL);
     return cachedShell || response || Response.error();
-  } catch (err) {
+  } catch (_err) {
     if (!canonicalNavigation) return Response.error();
     const cachedShell = await cache.match(INDEX_URL) || await cache.match(ROOT_URL);
     return cachedShell || Response.error();
   }
 }
 
-async function staleWhileRevalidate(request, event) {
+async function networkFirstAsset(request) {
   const cache = await caches.open(CACHE_NAME);
-  const cached = await cache.match(request);
-  const fetchPromise = fetch(request, { cache: 'no-cache' });
-
-  event.waitUntil(fetchPromise
-    .then(response => {
-      if (response && response.ok) {
-        return safeCachePut(cache, request, response.clone());
-      }
-      return undefined;
-    })
-    .catch(() => undefined));
-
-  if (cached) return cached;
-  return fetchPromise;
+  try {
+    const response = await fetch(request, { cache: 'no-cache' });
+    if (response && response.ok) {
+      await safeCachePut(cache, request, response.clone());
+      return response;
+    }
+    const cached = await cache.match(request);
+    return cached || response || Response.error();
+  } catch (_err) {
+    const cached = await cache.match(request);
+    return cached || Response.error();
+  }
 }
 
 function isVendorRequest(request) {
@@ -173,17 +171,12 @@ self.addEventListener('fetch', event => {
   if (request.mode === 'navigate') {
     const url = new URL(request.url);
     if (url.origin === self.location.origin && url.href.startsWith(self.registration.scope)) {
-      event.respondWith(navigationResponse(request, event));
+      event.respondWith(navigationResponse(request));
     }
     return;
   }
 
-  if (isVendorRequest(request)) {
-    event.respondWith(staleWhileRevalidate(request, event));
-    return;
-  }
-
-  if (isCanonicalAppShellRequest(request)) {
-    event.respondWith(staleWhileRevalidate(request, event));
+  if (isVendorRequest(request) || isCanonicalAppShellRequest(request)) {
+    event.respondWith(networkFirstAsset(request));
   }
 });

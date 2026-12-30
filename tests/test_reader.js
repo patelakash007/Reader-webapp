@@ -38,7 +38,7 @@ const path = require('node:path');
   const shortChunks = tts.chunkText(short);
   assert.deepStrictEqual(shortChunks, [{ text: short, start: 0, end: short.length }]);
 
-  const paragraph = 'The quick brown fox jumps over the lazy dog repeatedly to test long character chunking in our unified reading application. Every sentence is split cleanly on word boundaries so that speech synthesis engines never hit the Chromium 15-second audio drop limit.';
+  const paragraph = 'The quick brown fox jumps over the lazy dog repeatedly to test long character chunking in our unified reading application. Every sentence is split cleanly on word boundaries so that speech synthesis engines never hit the 15-second browser audio drop limit.';
   const longChunks = tts.chunkText(paragraph, 100, 190);
   assert(longChunks.length > 1, 'Long text should produce multiple chunks');
   longChunks.forEach(chunk => {

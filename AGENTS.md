@@ -5,7 +5,7 @@ Read this before reviewing, changing, or fixing anything in **Reader Webapp**.
 ## Purpose & Communication
 - **Personal reader web-app** built for daily reading on a phone by a **non-coder**.
 - Explain changes and trade-offs in **plain, short, jargon-free English**.
-- Keep the repo simple: **no version numbers, no Git tags, and no GitHub Releases**.
+- Keep the repo simple: **no release tags, no package numbers, and no heavy tooling**.
 
 ---
 
@@ -16,8 +16,8 @@ Never remove, weaken, or violate any of these unless the owner explicitly asks:
 1. **No Storage:** Literally nothing is ever saved — zero `localStorage`, `sessionStorage`, `indexedDB`, cookies, accounts, or saved preferences. Everything lives strictly in memory and starts fresh every time.
 2. **No History:** No reading history, no saved documents, no bookmarks, and strip Android Share query params from the URL immediately after loading.
 3. **No Third-Party Servers:** Zero CDNs, zero external fonts/scripts, zero analytics, zero backend, and strict CSP (`default-src 'self'`).
-4. **No Libraries & No Dependencies:** Zero npm dependencies, zero frameworks, zero build step, zero Playwright/Chromium. Plain HTML + CSS + ES modules only. *(Do not add any new libraries; `vendor/marked.esm.mjs` is the only existing local offline file.)*
-5. **No Internet Required (Offline-First):** After the first load, the entire app works 100% offline via the Service Worker (`sw.js`). Bump `CACHE_NAME` in `sw.js` (and `tests/test_pwa.js`) whenever changing app files so phones pick up updates cleanly.
+4. **No Libraries & No Dependencies:** Zero npm dependencies, zero frameworks, zero build step. Plain HTML + CSS + ES modules only. *(Do not add any new libraries; `vendor/marked.esm.mjs` is the only existing local offline file.)*
+5. **No Internet Required (Offline-First):** After the first load, the entire app works 100% offline via the network-first Service Worker (`sw.js`) using a single plain cache name (`reader-webapp-shell`). When online, users automatically get fresh files without bumping cache labels.
 
 ---
 

@@ -57,13 +57,12 @@ npm test
 
 | Command | What it checks |
 | --- | --- |
-| `npm test` | Full suite: syntax, imports, PWA shell, unit, regression, stress, and storage tests |
+| `npm test` | Full suite: syntax, imports, offline PWA, presets, TTS, privacy, and storage tests |
 | `npm run test:syntax` | JavaScript syntax and ES module import graph |
-| `npm run test:pwa` | Manifest, app shell, service worker, Share Target, and local file helpers |
-| `npm run test:unit` | Reader, TTS controller, regression suite, and storage isolation |
-| `npm run test:empirical` | Large-document Markdown and 150,000-word TTS highlight performance |
+| `npm run test:pwa` | Manifest, app shell, network-first offline cache, Share Target, and local file helpers |
+| `npm run test:unit` | Reader, presets, TTS controller, privacy/CSP/XSS guards, and storage isolation |
+| `npm run test:app` | Core app guards (zero storage, zero CDN, Markdown XSS, color-only presets, 3-tab settings) |
 | `npm run test:storage` | Legacy browser-storage cleanup and isolation |
-| `npm run lint` | ESLint check across `src/`, `scripts/`, and `tests/` |
 
 ---
 

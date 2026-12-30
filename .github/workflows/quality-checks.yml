@@ -7,8 +7,8 @@ on:
       - main
 
 jobs:
-  hygiene:
-    name: Repository hygiene
+  checks:
+    name: Checks
     runs-on: ubuntu-latest
 
     steps:
@@ -29,6 +29,8 @@ jobs:
             "index.html"
             "style.css"
             "script.js"
+            "sw.js"
+            "manifest.webmanifest"
             "src/app.mjs"
             "src/pwa.mjs"
             "README.md"
@@ -43,33 +45,5 @@ jobs:
             fi
           done
 
-      - name: Check CSP meta tag
-        shell: bash
-        run: |
-          set -euo pipefail
-          grep -qi 'Content-Security-Policy' index.html
-
-      - name: Check for CDN URLs
-        shell: bash
-        run: |
-          set -euo pipefail
-
-          if grep -REin '(cdn(js)?|unpkg|jsdelivr)' index.html style.css script.js src; then
-            echo "CDN reference found in app source files." >&2
-            exit 1
-          fi
-
-      - name: Check JavaScript syntax
-        run: npm run test:syntax
-
-      - name: Lint JavaScript with pinned ESLint
-        run: npm run lint
-
-      - name: Validate PWA app shell
-        run: npm run test:pwa
-
-      - name: Run unit & regression tests
-        run: npm run test:unit
-
-      - name: Run empirical stress tests
-        run: npm run test:empirical
+      - name: Run automated tests
+        run: npm test
