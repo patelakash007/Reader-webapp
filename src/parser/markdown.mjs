@@ -23,7 +23,7 @@ export function normalizeSafeLinkHref(escapedUrl) {
   if (!cleanUrl || /[\u0000-\u001F\u007F]/.test(cleanUrl)) return null;
 
   const unsafeSchemeRegex = /^(javascript|data|vbscript|file|blob):/i;
-  const safeSchemeRegex = /^(https?|ftp|mailto):/i;
+  const safeSchemeRegex = /^(https?|mailto):/i;
   if (cleanUrl.startsWith('//')) return null;
   const isRootRelative = cleanUrl.startsWith('/') && !cleanUrl.startsWith('//');
   const isSafe = (safeSchemeRegex.test(cleanUrl) || isRootRelative || cleanUrl.startsWith('#')) && !unsafeSchemeRegex.test(cleanUrl);
@@ -77,7 +77,7 @@ function createMarkedInstance() {
       },
       list(token) {
         const tag = token.ordered ? 'ol' : 'ul';
-        const startAttr = token.ordered && token.start !== 1 && token.start !== '' && token.start !== undefined
+        const startAttr = token.ordered && Number.isInteger(token.start) && token.start !== 1
           ? ` start="${token.start}"`
           : '';
         let body = '';

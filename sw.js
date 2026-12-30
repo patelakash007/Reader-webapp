@@ -161,6 +161,11 @@ self.addEventListener('activate', event => {
     await Promise.all(keys
       .filter(key => key.startsWith(CACHE_PREFIX) && key !== CACHE_NAME)
       .map(key => caches.delete(key)));
+    const cache = await caches.open(CACHE_NAME);
+    const cachedRequests = await cache.keys();
+    await Promise.all(cachedRequests
+      .filter(req => !APP_SHELL_URLS.has(getRequestUrl(req)))
+      .map(req => cache.delete(req)));
     await self.clients.claim();
   })());
 });

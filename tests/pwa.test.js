@@ -40,6 +40,12 @@ class FakeCache {
   async put(request, response) {
     this.entries.set(this.key(request), response);
   }
+  async keys() {
+    return [...this.entries.keys()].map(url => new FakeRequest(url));
+  }
+  async delete(request) {
+    return this.entries.delete(this.key(request));
+  }
   async addAll(requests) {
     for (const request of requests) {
       const response = await globalFetch(request);
@@ -129,6 +135,8 @@ async function testInstallAndActivatePlainCache() {
   assert.equal(self.skipWaitingCalls > 0, true);
   assert.equal(cachesByName.has('reader-webapp-shell'), true);
 
+  const shellCache = cachesByName.get('reader-webapp-shell');
+  await shellCache.put(new FakeRequest('https://reader.example.test/stale-removed-file.js'), new FakeResponse('stale'));
   cachesByName.set('reader-webapp-old-cache', new FakeCache());
   cachesByName.set('unrelated-cache', new FakeCache());
   eventHandlers.get('activate')(makeEvent());
@@ -137,6 +145,7 @@ async function testInstallAndActivatePlainCache() {
   assert.equal(cachesByName.has('reader-webapp-old-cache'), false);
   assert.equal(cachesByName.has('reader-webapp-shell'), true);
   assert.equal(cachesByName.has('unrelated-cache'), true);
+  assert.equal(await shellCache.match('https://reader.example.test/stale-removed-file.js'), undefined, 'activate should prune stale entries from reader-webapp-shell');
   assert.equal(self.clients.claimCalls > 0, true);
 }
 

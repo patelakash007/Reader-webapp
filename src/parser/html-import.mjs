@@ -1,18 +1,52 @@
 const STRIP_HTML_SELECTORS = 'script, style, noscript, template, svg, iframe, object, embed, nav, header, footer, aside, form, button';
+const MAX_DOM_DEPTH = 64;
 
 function collapseInlineWhitespace(text) {
   return String(text || '').replace(/\s+/g, ' ');
 }
 
+function decodeBasicHtmlEntities(text) {
+  return String(text || '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&amp;/gi, '&')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#(?:0?39|x27);/gi, "'");
+}
+
+function longestBacktickRun(text) {
+  let max = 0;
+  let current = 0;
+  for (let i = 0; i < text.length; i += 1) {
+    if (text.charCodeAt(i) === 96) {
+      current += 1;
+      if (current > max) max = current;
+    } else {
+      current = 0;
+    }
+  }
+  return max;
+}
+
 function sanitizeSafeHtmlHref(rawHref) {
   const href = String(rawHref || '').trim();
   if (!href) return '';
-  if (/^(https?:|mailto:)/i.test(href)) return href;
-  return '';
+  if (!/^(https?:|mailto:)/i.test(href)) return '';
+  return href
+    .replace(/\s+/g, '%20')
+    .replace(/\(/g, '%28')
+    .replace(/\)/g, '%29')
+    .replace(/</g, '%3C')
+    .replace(/>/g, '%3E');
 }
 
-function convertDomNodeToMarkdown(node, listDepth = 0) {
-  if (!node) return '';
+function escapeMarkdownLinkLabel(label) {
+  return String(label || '').replace(/([[\]\\])/g, '\\$1');
+}
+
+function convertDomNodeToMarkdown(node, listDepth = 0, domDepth = 0) {
+  if (!node || domDepth > MAX_DOM_DEPTH) return '';
   if (node.nodeType === 3) return collapseInlineWhitespace(node.nodeValue || '');
   if (node.nodeType !== 1) return '';
 
@@ -25,11 +59,16 @@ function convertDomNodeToMarkdown(node, listDepth = 0) {
   }
   if (tag === 'pre') {
     const codeText = (node.textContent || '').replace(/\r\n?/g, '\n').replace(/^\n+|\n+$/g, '');
-    return codeText ? `\n\n\`\`\`\n${codeText}\n\`\`\`\n\n` : '';
+    if (!codeText) return '';
+    const fence = '`'.repeat(Math.max(3, longestBacktickRun(codeText) + 1));
+    return `\n\n${fence}\n${codeText}\n${fence}\n\n`;
   }
   if (tag === 'code') {
     const inlineCode = (node.textContent || '').replace(/\r\n?/g, ' ').trim();
-    return inlineCode ? `\`${inlineCode}\`` : '';
+    if (!inlineCode) return '';
+    const ticks = '`'.repeat(longestBacktickRun(inlineCode) + 1);
+    const padded = /^`|`$/.test(inlineCode) ? ` ${inlineCode} ` : inlineCode;
+    return `${ticks}${padded}${ticks}`;
   }
   if (tag === 'ul' || tag === 'ol') {
     const items = Array.from(node.children || []).filter(child => String(child.tagName || '').toLowerCase() === 'li');
@@ -37,7 +76,7 @@ function convertDomNodeToMarkdown(node, listDepth = 0) {
     const rendered = items.map((item, idx) => {
       const marker = tag === 'ol' ? `${idx + 1}. ` : '- ';
       const itemBody = Array.from(item.childNodes || [])
-        .map(child => convertDomNodeToMarkdown(child, listDepth + 1))
+        .map(child => convertDomNodeToMarkdown(child, listDepth + 1, domDepth + 1))
         .join('')
         .trim()
         .replace(/\n{2,}/g, '\n');
@@ -47,7 +86,7 @@ function convertDomNodeToMarkdown(node, listDepth = 0) {
   }
 
   const childrenText = Array.from(node.childNodes || [])
-    .map(child => convertDomNodeToMarkdown(child, listDepth))
+    .map(child => convertDomNodeToMarkdown(child, listDepth, domDepth + 1))
     .join('');
 
   if (/^h[1-6]$/.test(tag)) {
@@ -71,7 +110,7 @@ function convertDomNodeToMarkdown(node, listDepth = 0) {
     const label = childrenText.trim();
     const href = sanitizeSafeHtmlHref(node.getAttribute ? node.getAttribute('href') : '');
     if (!label) return href || '';
-    return href ? `[${label}](${href})` : label;
+    return href ? `[${escapeMarkdownLinkLabel(label)}](${href})` : label;
   }
   if (tag === 'blockquote') {
     const quote = childrenText.trim();
@@ -124,21 +163,17 @@ export function extractReadableFromHtml(htmlString) {
   }
 
   // Fallback for non-DOM environments (Node unit tests)
-  const titleMatch = raw.match(/<title[^>]*>([\s\S]*?)<\/title>/i);
-  const title = titleMatch ? collapseInlineWhitespace(titleMatch[1]).trim() : '';
-  const stripped = raw
-    .replace(/<(script|style|noscript|template|svg|iframe|object|embed|nav|header|footer|aside|form|button)[^>]*>[\s\S]*?<\/\1>/gi, ' ')
-    .replace(/<h([1-6])[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lvl, inner) => `\n\n${'#'.repeat(Number(lvl))} ${collapseInlineWhitespace(inner).trim()}\n\n`)
-    .replace(/<li[^>]*>([\s\S]*?)<\/li>/gi, (_m, inner) => `\n- ${collapseInlineWhitespace(inner).trim()}`)
-    .replace(/<br\s*\/?>/gi, '\n')
-    .replace(/<\/(p|div|section|article|blockquote|tr)>/gi, '\n\n')
-    .replace(/<[^>]+>/g, '')
-    .replace(/&nbsp;/gi, ' ')
-    .replace(/&amp;/gi, '&')
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#39;/gi, "'")
+  const titleMatch = raw.match(/<title\b[^>]*>([\s\S]*?)<\/title>/i);
+  const title = titleMatch ? decodeBasicHtmlEntities(collapseInlineWhitespace(titleMatch[1])).trim() : '';
+  const stripped = decodeBasicHtmlEntities(
+    raw
+      .replace(/<(title|script|style|noscript|template|svg|iframe|object|embed|nav|header|footer|aside|form|button)\b[^>]*>[\s\S]*?<\/\1>/gi, ' ')
+      .replace(/<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1>/gi, (_m, lvl, inner) => `\n\n${'#'.repeat(Number(lvl))} ${collapseInlineWhitespace(inner).trim()}\n\n`)
+      .replace(/<li\b[^>]*>([\s\S]*?)<\/li>/gi, (_m, inner) => `\n- ${collapseInlineWhitespace(inner).trim()}`)
+      .replace(/<br\s*\/?>/gi, '\n')
+      .replace(/<\/(p|div|section|article|blockquote|tr)>/gi, '\n\n')
+      .replace(/<[^>]+>/g, '')
+  )
     .replace(/[ \t]+\n/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
     .trim();
