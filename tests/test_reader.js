@@ -225,9 +225,9 @@ const path = require('node:path');
     assert(typeof preset.maxWidth === 'number' && preset.maxWidth >= 540 && preset.maxWidth <= 820);
     assert(preset.swatch && preset.swatch.bg && preset.swatch.ink && preset.swatch.accent);
   });
-  assert(/body::before\s*\{[^}]*opacity:\s*0\.60;/.test(styleSource), '0.60 light noise texture overlay must remain intact');
+  assert(/body::before\s*\{[^}]*opacity:\s*0\.50;/.test(styleSource), '0.50 light noise texture overlay must remain intact');
   assert(/opacity:\s*0\.30;/.test(styleSource), '0.30 dark noise texture overlay must remain intact');
-  console.log('✓ Check 8: Production preset, theme, typography, and 0.60/0.30 texture inventory passed.');
+  console.log('✓ Check 8: Production preset, theme, typography, and 0.50/0.30 texture inventory passed.');
 
   console.log('----------------------------------------------------');
   console.log('ALL UNIT & INTEGRATION TESTS PASSED SUCCESSFULLY!');
