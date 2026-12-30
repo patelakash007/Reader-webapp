@@ -1,6 +1,6 @@
 'use strict';
 
-const CACHE_NAME = 'reader-webapp-shell-v12';
+const CACHE_NAME = 'reader-webapp-shell-v13';
 const CACHE_PREFIX = 'reader-webapp-';
 const APP_SHELL = [
   './',
@@ -12,6 +12,7 @@ const APP_SHELL = [
   './src/context.mjs',
   './src/dom.mjs',
   './src/parser.mjs',
+  './src/pwa.mjs',
   './src/markdown-parser.mjs',
   './src/reader.mjs',
   './src/reader-renderer.mjs',
@@ -158,6 +159,12 @@ self.addEventListener('activate', event => {
       .map(key => caches.delete(key)));
     await self.clients.claim();
   })());
+});
+
+self.addEventListener('message', event => {
+  if (event && event.data && event.data.type === 'SKIP_WAITING') {
+    self.skipWaiting();
+  }
 });
 
 self.addEventListener('fetch', event => {

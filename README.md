@@ -6,18 +6,18 @@ A lightweight, local-first reader for copied text and Markdown. Paste content in
 
 ## What it does
 
-- **Reads pasted text and Markdown.** Supports headings, paragraphs, emphasis, links, lists, blockquotes, code, and other common Markdown structures.
+- **Reads pasted text, shared text, and local files in memory.** Supports one-tap **Paste & Read**, Android **Share to Reader**, drag-and-drop, and opening local `.md`, `.txt`, and `.html` files strictly in memory (zero storage).
 - **Renders Markdown defensively.** Raw HTML is displayed as text, unsafe link targets are rejected, and Markdown images are represented by their alt text rather than loaded as images.
 - **Offers 20 reading presets.** Choose from 10 light and 10 dark presets, and move between presets using the controls or supported swipe gestures.
 - **Lets you tune typography.** Adjust text size, line height, letter spacing, and margins.
 - **Includes browser text-to-speech (TTS).** Use available system voices, adjust the speech rate, and follow narration with word highlighting and automatic scrolling. Voice availability and audio behavior depend on the browser and device.
-- **Works as an installable PWA.** On supported browsers, the app shell can be cached for offline reopening after the first successful visit.
+- **Works as an installable PWA.** Supports in-app install prompt, automatic "New update ready" refresh banner, Android share & file targets, and offline reopening after the first visit.
 
 The app accepts up to **1,000,000 characters** of pasted text.
 
 ### Deliberately out of scope
 
-Reader Webapp is designed around pasted text and Markdown. It does **not** provide file uploads or PDF/DOCX extraction, an in-reader editor, bookmarks, exports, saved reading sessions, or persistent preferences. Clearing or reloading the app does not save your reading content or settings for later.
+Reader Webapp stays lightweight and strictly zero-storage: it does **not** include heavy PDF/DOCX extraction, an in-reader editor, bookmarks, exports, saved reading sessions, or persistent preferences. Clearing or reloading the app never saves your reading content or settings.
 
 ## Use the app
 

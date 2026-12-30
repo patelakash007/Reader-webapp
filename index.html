@@ -27,11 +27,19 @@
 
   <main id="inputView">
     <h1 class="brand">Reader</h1>
-    <div class="subtitle">Paste copied text or Markdown to start reading</div>
+    <div class="subtitle">Paste text, share from any app, or open a .md, .txt, or .html file</div>
     <textarea class="paste-area" id="pasteArea" aria-label="Text to read" placeholder="Paste text here..." autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
     <div class="controls-row">
       <button class="btn btn-primary" id="readBtn" type="button">Read Text</button>
+      <button class="btn btn-secondary" id="pasteReadBtn" type="button">Paste &amp; Read</button>
+      <label class="file-input-wrap btn btn-secondary" for="fileInput">
+        <span>Open File</span>
+        <input type="file" id="fileInput" accept=".md,.markdown,.txt,.html,.htm,text/markdown,text/plain,text/html" autocomplete="off">
+      </label>
       <button class="btn btn-secondary" id="clearBtn" type="button" style="display:none;">Clear</button>
+    </div>
+    <div class="pwa-install-row">
+      <button class="btn btn-install" id="installBtn" type="button" hidden>Install App</button>
     </div>
     <div class="status-message" id="statusMessage" role="status" aria-live="polite"></div>
   </main>
@@ -160,6 +168,12 @@
   <div id="gestureHint">
     <div class="gesture-hint-text" id="gestureHintText">Swipe left / right</div>
     <div class="gesture-hint-sub">to change reading preset</div>
+  </div>
+
+  <div class="update-banner" id="updateBanner" role="status" aria-live="polite" hidden>
+    <span class="update-banner-text">New update ready</span>
+    <button class="update-banner-btn" id="updateRefreshBtn" type="button">Refresh</button>
+    <button class="update-banner-close" id="updateDismissBtn" type="button" aria-label="Dismiss update notice">&times;</button>
   </div>
 
   <div id="loader" role="status" aria-live="assertive" aria-atomic="true">

@@ -1,6 +1,7 @@
 import { createAppContext } from './context.mjs';
 import { collectElements } from './dom.mjs';
 import { createParser } from './parser.mjs';
+import { createPwaController } from './pwa.mjs';
 import { createReader } from './reader.mjs';
 import { createSettings } from './settings.mjs';
 import { cleanupLegacyBrowserStorage } from './storage.mjs';
@@ -8,20 +9,6 @@ import { createTTS } from './tts.mjs';
 import { createUI } from './ui.mjs';
 
 let initialized = false;
-
-function registerServiceWorker() {
-  if (!('serviceWorker' in navigator)) return;
-
-  const register = () => {
-    navigator.serviceWorker.register('./sw.js', { updateViaCache: 'none' })
-      .catch(err => {
-        console.warn('Service worker registration failed.', err);
-      });
-  };
-
-  if (document.readyState === 'complete') register();
-  else window.addEventListener('load', register, { once: true });
-}
 
 export function init(documentObject = document) {
   if (initialized) return;
@@ -45,11 +32,13 @@ export function init(documentObject = document) {
     tts,
     ui
   });
+  const pwa = createPwaController(context, { ui, reader });
 
   cleanupLegacyBrowserStorage();
-  registerServiceWorker();
+  pwa.registerServiceWorker();
   settings.bindEvents();
   reader.bindEvents();
+  pwa.bindEvents();
   tts.bindEvents();
 
   settings.resetSettingsSections();
@@ -77,5 +66,6 @@ export function init(documentObject = document) {
   if (els.audioSpeedBtn) els.audioSpeedBtn.textContent = `${defaultVoiceRate.toFixed(1)}x`;
 
   tts.initializeVoices();
-  return { context, parser, reader, settings, tts, ui };
+  pwa.consumeSharedLaunch();
+  return { context, parser, pwa, reader, settings, tts, ui };
 }

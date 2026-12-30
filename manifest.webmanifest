@@ -8,6 +8,26 @@
   "display": "standalone",
   "background_color": "#fbfaf8",
   "theme_color": "#9a3524",
+  "share_target": {
+    "action": "./",
+    "method": "GET",
+    "enctype": "application/x-www-form-urlencoded",
+    "params": {
+      "title": "share_title",
+      "text": "share_text",
+      "url": "share_url"
+    }
+  },
+  "file_handlers": [
+    {
+      "action": "./",
+      "accept": {
+        "text/markdown": [".md", ".markdown"],
+        "text/plain": [".txt"],
+        "text/html": [".html", ".htm"]
+      }
+    }
+  ],
   "icons": [
     {
       "src": "icons/icon-192.png",
