@@ -82,10 +82,9 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart, onRes
   function populateVoices() {
     if (!session.supported || !els.voiceSelect) return;
     const list = session.synth.getVoices();
-    if (!list || !list.length) return;
-    const sorted = deduplicateAndSortVoices(Array.from(list));
+    const sorted = deduplicateAndSortVoices(Array.from(list || []).filter(voice => voice.localService === true));
     const signature = sorted.map(v => `${v.voiceURI || v.name}|${v.lang}`).join(';');
-    if (signature && signature === session.voicesSignature) return;
+    if (signature === session.voicesSignature) return;
     session.voicesSignature = signature;
     session.voices = sorted;
     const previousSelection = els.voiceSelect.value || '';
@@ -98,7 +97,7 @@ export function createAudioBar(context, { ui, onToggle, onStop, onRestart, onRes
     });
     const userLanguage = (typeof navigator !== 'undefined' && navigator.language) || 'en-US';
     const selectedIndex = resolveVoiceIndex(session.voices, previousSelection, userLanguage);
-    if (selectedIndex >= 0) els.voiceSelect.value = session.voices[selectedIndex].voiceURI || String(selectedIndex);
+    els.voiceSelect.value = selectedIndex >= 0 ? session.voices[selectedIndex].voiceURI || String(selectedIndex) : '';
   }
 
   function pollVoices() {

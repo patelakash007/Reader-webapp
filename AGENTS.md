@@ -50,7 +50,7 @@ Never remove, weaken, or violate any of these unless the owner explicitly asks:
   - **1-tap `Paste & Read`** button.
   - **Open local `.md`, `.txt`, `.html` files in memory** (file picker, drag-and-drop, and `file_handlers` / `launchQueue`) with linear-time HTML-to-Markdown cleaning.
   - **Install App** button and top-placed **New update ready — Refresh** banner (never overlapping bottom controls).
-- **Read Aloud (TTS):** Play, Pause, Stop, voice picker, speed slider + chips + floating audio bar speed cycle, synchronized word highlighting, auto-scroll, tap-any-word-to-speak, and clean pause on external audio interruptions.
+- **Read Aloud (TTS):** Play, Pause, Stop, local-only voice picker (`localService === true`), speed slider + chips + floating audio bar speed cycle, synchronized word highlighting, auto-scroll, tap-any-word-to-speak, and clean pause on external audio interruptions. Stop with a clear message if a local voice is unavailable or rejected; never fall back to the browser's default voice.
 - **Safe Markdown:** Headings, lists, blockquotes, scrollable tables, code blocks, and links. Escape raw HTML, block unsafe URL schemes (`javascript:`, `data:`, `vbscript:`, `file:`, `blob:`, `//`), preserve valid percent-encoded links (`%20`, `%C3%A9`, `%26`), keep `#anchor`/`mailto:` links native, and render images as safe `[Image: alt]` placeholders.
 
 ---

@@ -197,11 +197,10 @@ export function createTTSEngine(context, { ui, bar }) {
   }
 
   function buildUtterance(chunk, generation) {
-    const utterance = new SpeechSynthesisUtterance(chunk.text);
     const voice = bar.getSelectedVoice();
-    if (voice) {
-      try { utterance.voice = voice; } catch (_err) {}
-    }
+    if (!voice || voice.localService !== true) return null;
+    const utterance = new SpeechSynthesisUtterance(chunk.text);
+    try { utterance.voice = voice; } catch (_err) { return null; }
     utterance.rate = clampNumber(els.voiceRateInput ? els.voiceRateInput.value : '1.0', 1.0, 0.5, 2.5);
     utterance.pitch = 1;
     session.chunkHasBoundary = false;
@@ -250,13 +249,19 @@ export function createTTSEngine(context, { ui, bar }) {
   }
 
   function speakChunk(chunk, generation = session.speechGeneration) {
-    if (!session.supported || !session.synth) return;
+    if (!session.supported || !session.synth) return false;
     session.currentUtterance = buildUtterance(chunk, generation);
+    if (!session.currentUtterance) {
+      stopTTS();
+      ui.showStatus('No local speech voice is available. Install an offline voice in your device settings.', 'info');
+      return false;
+    }
     session.synth.speak(session.currentUtterance);
+    return true;
   }
 
   function restartFromWord(index) {
-    if (!session.supported || !session.synth || !session.fullSpokenText || !session.wordMeta.length) return;
+    if (!session.supported || !session.synth || !session.fullSpokenText || !session.wordMeta.length) return false;
     const meta = session.wordMeta[index];
     const startChar = meta ? meta.start : 0;
     if (session.pageHideTimer) {
@@ -274,11 +279,12 @@ export function createTTSEngine(context, { ui, bar }) {
     setState(STATE_PLAYING);
     startKeepAliveTimer();
     if (session.chunks.length) {
-      speakChunk(session.chunks[0], session.speechGeneration);
+      if (!speakChunk(session.chunks[0], session.speechGeneration)) return false;
       highlightAtIndex(startChar);
-    } else {
-      stopTTS();
+      return true;
     }
+    stopTTS();
+    return false;
   }
 
   function startSpeech(fromWordIndex = 0) {
@@ -293,8 +299,7 @@ export function createTTSEngine(context, { ui, bar }) {
       return;
     }
     const targetIndex = Math.max(0, Math.min(fromWordIndex, session.wordMeta.length - 1));
-    restartFromWord(targetIndex);
-    ui.announceLive('Text-to-speech started.');
+    if (restartFromWord(targetIndex)) ui.announceLive('Text-to-speech started.');
   }
 
   function pauseSpeech() {
@@ -319,7 +324,7 @@ export function createTTSEngine(context, { ui, bar }) {
     }
     const isLongPause = Boolean(session.pausedAt && (Date.now() - session.pausedAt > 10000));
     if (session.isMobile || session.speechCanceledWhileHidden || session.visibilityInterrupted || session.needsRestartOnResume || isLongPause) {
-      restartFromWord(session.currentWordIndex >= 0 ? session.currentWordIndex : 0);
+      if (!restartFromWord(session.currentWordIndex >= 0 ? session.currentWordIndex : 0)) return;
     } else {
       try { session.synth.resume(); } catch (_err) {}
       setState(STATE_PLAYING);

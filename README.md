@@ -21,7 +21,7 @@ A calm, paper-textured personal reading app for long AI replies, essays, article
 - **Short 3-Tab Settings (`Theme` · `Text` · `Listen`):**
   - **Theme:** Light/Dark toggle and swipeable 20-preset carousel with live 3-tone color swatches.
   - **Text:** `S` / `M` / `L` / `XL` sizes, live **Line**, **Spacing**, and **Margins** sliders (showing exact applied padding on phones), and a 1-tap **Reset** button.
-  - **Listen:** Built-in browser **Read Aloud** (TTS) with voice selector, speed slider, synced quick speed chips (`0.8x`, `1.0x`, `1.5x`, `2.0x`), floating audio bar, synchronized word highlighting, auto-scroll, tap-any-word-to-speak, and clean pause on external audio interruptions.
+  - **Listen:** Built-in browser **Read Aloud** (TTS) with local-only voice selection, speed slider, synced quick speed chips (`0.8x`, `1.0x`, `1.5x`, `2.0x`), floating audio bar, synchronized word highlighting, auto-scroll, tap-any-word-to-speak, and clean pause on external audio interruptions. An offline voice must be installed on the device; playback stops with a message if no local voice is available.
 - **Safe Markdown Rendering:** Headings, lists, blockquotes, scrollable tables, inline/block code, emphasis, and links. Raw HTML is escaped as literal text, unsafe URL schemes are blocked, valid percent-encoded links (`%20`, `%C3%A9`, etc.) stay intact, internal `#anchor`/`mailto:` links open natively, and images render as safe `[Image: alt]` placeholders.
 - **Offline-First PWA:** Works 100% offline after the first visit via a network-first Service Worker (`sw.js`), offers an **Install App** button when supported, and shows a top-placed **New update ready — Refresh** banner whenever a fresh update arrives.
 

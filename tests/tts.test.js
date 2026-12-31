@@ -1,6 +1,7 @@
 'use strict';
 
 const assert = require('node:assert/strict');
+const LOCAL_VOICE = { name: 'Local', lang: 'en-US', voiceURI: 'local', default: true, localService: true };
 
 class FakeUtterance {
   constructor(text) {
@@ -33,7 +34,7 @@ class FakeSynth {
   pause() { this.paused = true; this.history.push({ action: 'pause' }); }
   resume() { this.paused = false; this.history.push({ action: 'resume' }); }
   cancel() { this.speaking = false; this.paused = false; this.history.push({ action: 'cancel' }); }
-  getVoices() { return []; }
+  getVoices() { return [LOCAL_VOICE]; }
 }
 
 function classList() {
@@ -215,9 +216,12 @@ class MockDocument {
   // 3. Playback state machine, boundary highlight, external interrupt pause, & speed chip sync
   function createFixture(isMobile) {
     const synth = new FakeSynth();
+    const statuses = [];
+    const announcements = [];
     const spans = Array.from({ length: 9 }, () => ({ classList: classList(), scrollIntoView() {} }));
     const context = createAppContext({
       readerContent: { querySelectorAll: () => [], contains: () => true },
+      voiceSelect: { value: '', innerHTML: '', appendChild() {} },
       voiceRateInput: { value: '1.0' }
     });
     const session = context.runtime.tts;
@@ -237,8 +241,12 @@ class MockDocument {
       { index: 8, text: 'dog', start: 40, end: 43, element: spans[8] }
     ];
     session.fullSpokenText = 'The quick brown fox jumps over the lazy dog';
-    const controller = tts.createTTS(context, { ui: { showStatus() {}, announceLive() {} } });
-    return { controller, session, synth };
+    const controller = tts.createTTS(context, { ui: {
+      showStatus: message => statuses.push(message),
+      announceLive: message => announcements.push(message)
+    } });
+    controller.populateVoices();
+    return { controller, session, synth, context, statuses, announcements };
   }
 
   const desktop = createFixture(false);
@@ -282,13 +290,14 @@ class MockDocument {
 
   // Idle announcement guard
   const announcements = [];
-  const annCtx = createAppContext({ readerContent: { querySelectorAll: () => [], contains: () => true }, voiceRateInput: { value: '1.0' } });
+  const annCtx = createAppContext({ readerContent: { querySelectorAll: () => [], contains: () => true }, voiceRateInput: { value: '1.0' }, voiceSelect: { value: '', innerHTML: '', appendChild() {} } });
   annCtx.runtime.tts.supported = true;
   annCtx.runtime.tts.synth = new FakeSynth();
   annCtx.runtime.tts.wordSpans = [{ classList: classList(), scrollIntoView() {} }];
   annCtx.runtime.tts.wordMeta = [{ index: 0, text: 'Hello', start: 0, end: 5 }];
   annCtx.runtime.tts.fullSpokenText = 'Hello';
   const annCtrl = tts.createTTS(annCtx, { ui: { showStatus() {}, announceLive: m => announcements.push(m) } });
+  annCtrl.populateVoices();
   annCtrl.invalidateTokenization();
   assert.equal(announcements.length, 0);
   annCtx.runtime.tts.wordSpans = [{ classList: classList(), scrollIntoView() {} }];
@@ -304,8 +313,8 @@ class MockDocument {
   const voiceSelect = { value: '', _h: '', set innerHTML(v) { innerHtmlWrites++; this._h = v; }, get innerHTML() { return this._h; }, appendChild() {} };
   const voiceSynth = new FakeSynth();
   voiceSynth.getVoices = () => [
-    { name: 'Alex', lang: 'en-US', voiceURI: 'alex-uri', default: true },
-    { name: 'Samantha', lang: 'en-US', voiceURI: 'sam-uri', default: false }
+    { name: 'Alex', lang: 'en-US', voiceURI: 'alex-uri', default: true, localService: true },
+    { name: 'Samantha', lang: 'en-US', voiceURI: 'sam-uri', default: false, localService: true }
   ];
   const makeChip = speed => ({
     attrs: { 'data-speed': String(speed) },
@@ -342,7 +351,7 @@ class MockDocument {
   const estSynth = new FakeSynth();
   let estUtt = null;
   estSynth.speak = u => { estUtt = u; estSynth.history.push({ action: 'speak', text: u.text, rate: u.rate }); };
-  const estCtx = createAppContext({ voiceRateInput: { value: '1.0' }, readerContent: { querySelectorAll: () => [], contains: () => true } });
+  const estCtx = createAppContext({ voiceRateInput: { value: '1.0' }, readerContent: { querySelectorAll: () => [], contains: () => true }, voiceSelect: { value: '', innerHTML: '', appendChild() {} } });
   estCtx.runtime.tts.supported = true;
   estCtx.runtime.tts.synth = estSynth;
   estCtx.runtime.tts.isMobile = false;
@@ -358,6 +367,7 @@ class MockDocument {
   ];
   estCtx.runtime.tts.fullSpokenText = 'First Second Third';
   const estCtrl = tts.createTTS(estCtx, { ui: { showStatus() {}, announceLive() {} } });
+  estCtrl.populateVoices();
   estCtrl.startSpeech(0);
   estUtt.onstart();
   // Invalid/missing charIndex must not disable estimateTimer
@@ -383,7 +393,7 @@ class MockDocument {
   estCtrl.stopTTS();
 
   // initializeVoices keeps onvoiceschanged active so late-loading voices populate
-  let voicePool = [{ name: 'Local', lang: 'en-US', voiceURI: 'local', default: true }];
+  let voicePool = [LOCAL_VOICE];
   const lateVoiceSynth = new FakeSynth();
   lateVoiceSynth.getVoices = () => voicePool;
   const lateVoiceSelect = { value: '', innerHTML: '', options: [], appendChild(opt) { this.options.push(opt); } };
@@ -394,11 +404,63 @@ class MockDocument {
   lateCtrl.initializeVoices();
   assert.equal(lateCtx.runtime.tts.voices.length, 1);
   assert.equal(typeof lateVoiceSynth.onvoiceschanged, 'function', 'onvoiceschanged must remain registered for late-loading voices');
-  voicePool = [...voicePool, { name: 'Remote HD', lang: 'en-US', voiceURI: 'remote', default: false }];
+  const remoteVoice = { ...LOCAL_VOICE, voiceURI: 'remote', localService: false };
+  voicePool = [remoteVoice, ...voicePool, { ...LOCAL_VOICE, name: 'Local HD', voiceURI: 'local-hd', default: false }];
   lateVoiceSynth.onvoiceschanged();
-  assert.equal(lateCtx.runtime.tts.voices.length, 2, 'Late-loading voices must populate when voiceschanged fires');
+  assert.equal(lateCtx.runtime.tts.voices.length, 2, 'Late-loading local voices must populate when voiceschanged fires');
+  assert(lateCtx.runtime.tts.voices.every(voice => voice.localService === true));
 
-  console.log('✓ TTS engine state machine, external interrupt pause, and speed chip sync passed.');
+  // Remote defaults must never win over an available local voice, even with the same name.
+  const localOnly = createFixture(true);
+  localOnly.synth.getVoices = () => [remoteVoice, { ...LOCAL_VOICE, default: false }];
+  localOnly.controller.populateVoices();
+  localOnly.controller.startSpeech();
+  assert.equal(localOnly.synth.lastUtterance.voice.localService, true);
+  assert.equal(localOnly.synth.lastUtterance.voice.voiceURI, 'local');
+  localOnly.controller.stopTTS();
+
+  // Empty, remote-only, or unclassified voice lists must not invoke the browser default.
+  for (const pool of [[], [remoteVoice], [{ name: 'Unknown', lang: 'en-US', voiceURI: 'unknown' }]]) {
+    const blocked = createFixture(true);
+    blocked.synth.getVoices = () => pool;
+    blocked.controller.populateVoices();
+    blocked.controller.startSpeech();
+    assert.equal(blocked.session.voices.length, 0);
+    assert.equal(blocked.synth.lastUtterance, null);
+    assert.equal(blocked.session.state, 'idle');
+    assert.equal(blocked.session.currentWordIndex, -1);
+    assert(blocked.statuses.some(message => /local.*voice/i.test(message)));
+    assert(!blocked.announcements.includes('Text-to-speech started.'));
+  }
+
+  // Losing the local voice between chunks must stop playback instead of falling back.
+  const removed = createFixture(true);
+  removed.session.fullSpokenText = longText;
+  removed.controller.startSpeech();
+  assert(removed.session.chunks.length > 1);
+  const firstUtterance = removed.synth.lastUtterance;
+  removed.synth.getVoices = () => [remoteVoice];
+  removed.controller.populateVoices();
+  firstUtterance.onend();
+  assert.equal(removed.synth.history.filter(event => event.action === 'speak').length, 1);
+  assert.equal(removed.session.state, 'idle');
+
+  const rejected = createFixture(true);
+  global.SpeechSynthesisUtterance = class extends FakeUtterance {
+    set voice(value) { if (value) throw new Error('Voice unavailable'); }
+    get voice() { return null; }
+  };
+  try {
+    rejected.controller.startSpeech();
+    assert.equal(rejected.synth.lastUtterance, null, 'A rejected local voice must not fall back to the default');
+    assert.equal(rejected.session.state, 'idle');
+    assert.equal(rejected.session.currentWordIndex, -1);
+    assert(!rejected.announcements.includes('Text-to-speech started.'));
+  } finally {
+    global.SpeechSynthesisUtterance = FakeUtterance;
+  }
+
+  console.log('✓ Local-only TTS, playback state machine, external interrupt pause, and speed chip sync passed.');
 })().catch(error => {
   console.error(error);
   process.exitCode = 1;
