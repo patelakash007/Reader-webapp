@@ -199,6 +199,17 @@ class MockDocument {
     assert.equal(word.element.getAttribute('data-word-idx'), String(word.index));
   });
   assert.equal(tokenized.spans.find(s => s.textContent === 'bold').parentNode.tagName, 'STRONG');
+  const inlineParagraph = doc.createElement('p');
+  const firstInline = doc.createElement('strong');
+  firstInline.appendChild(doc.createTextNode('first'));
+  inlineParagraph.appendChild(firstInline);
+  inlineParagraph.appendChild(doc.createTextNode(' '));
+  const secondInline = doc.createElement('em');
+  secondInline.appendChild(doc.createTextNode('second'));
+  inlineParagraph.appendChild(secondInline);
+  const inlineResult = tts.tokenizeReaderDOM(inlineParagraph, doc);
+  assert.equal(inlineResult.text, 'first second', 'Standalone inline whitespace must separate spoken words');
+  inlineResult.meta.forEach(word => assert.equal(inlineResult.text.slice(word.start, word.end), word.text));
   console.log('✓ DOM word tokenization passed.');
 
   // 3. Playback state machine, boundary highlight, external interrupt pause, & speed chip sync

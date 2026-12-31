@@ -117,7 +117,7 @@ export function tokenizeReaderDOM(containerElement, documentObject = document) {
 
   const walker = documentObject.createTreeWalker(containerElement, filterShowText, {
     acceptNode(node) {
-      if (!node.nodeValue || !node.nodeValue.trim()) return filterSkip;
+      if (!node.nodeValue) return filterSkip;
       const parent = node.parentElement;
       if (!parent) return filterSkip;
       const tag = parent.tagName.toLowerCase();
@@ -140,6 +140,16 @@ export function tokenizeReaderDOM(containerElement, documentObject = document) {
     const parentBlock = textNode.parentElement
       ? textNode.parentElement.closest('p, h1, h2, h3, h4, h5, h6, li, blockquote, pre, td, th, table')
       : null;
+
+    // A whitespace-only text node between inline elements is meaningful.
+    // Keep it in the spoken text without disturbing the DOM or block tracking.
+    if (!text.trim()) {
+      textParts.push(text);
+      currentLen += text.length;
+      trailingWhitespace = true;
+      trailingNewlines = text.endsWith('\n\n') ? 2 : (text.endsWith('\n') ? 1 : 0);
+      return;
+    }
 
     if (parentBlock && lastBlockElement && parentBlock !== lastBlockElement) {
       if (trailingNewlines < 2) {
